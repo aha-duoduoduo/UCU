@@ -11,7 +11,7 @@ On Windows, the UCU window offers this version: click to install it.
 - Improved handing over: when you take over the window the agent is typing in, it stops.
 - Added finding text anywhere in a long web page without scrolling through it.
 - Added a permission guide on the Mac that stays below System Settings and shows what to turn on.
-- Added choosing from pop-up menus and showing what appears on hover in the background on the Mac.
+- Added choosing from pop-up menus in the background on the Mac, and showing what appears on hover in native apps whose controls offer it. Web pages and other apps still borrow the mouse for a moment.
 - Added reading the tooltips of Windows apps.
 - Fixed a dialog on a page in a background tab closing without saving.
 - Fixed the agent acting on the wrong page when several tabs have the same name: it now chooses by number.
@@ -27,7 +27,7 @@ Windows 版会在 UCU 窗口里提醒这个新版，点一下就能安装。
 - 提升了接手：智能体正在打字的窗口被你接过去用时，它会停下。
 - 添加了在长网页里直接查找文字，不用一屏一屏地滚动。
 - 添加了 Mac 上的权限引导：停在“系统设置”下方，告诉你要打开哪一项。
-- 添加了 Mac 上在后台选择弹出菜单，以及在后台显示悬停后才出现的内容。
+- 添加了 Mac 上在后台选择弹出菜单；部分原生应用里悬停后才出现的内容也能在后台显示，网页和其他应用仍要短暂借用鼠标。
 - 添加了读取 Windows 应用的悬停提示。
 - 修复了后台标签页里的对话框关上了却没有保存的问题。
 - 修复了几个标签页同名时智能体可能操作错网页的问题，现在会按编号选定。

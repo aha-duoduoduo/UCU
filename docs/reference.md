@@ -118,7 +118,7 @@ On Windows, run `bin\ucu.exe` from the installation folder or add its folder to 
 | `press_key` | A key, a shortcut or a sequence of keys |
 | `scroll` | Scrolls at an element or a coordinate, including scroll areas inside web pages |
 | `drag` | Drags from an element or coordinate to another: sliders, selecting text, moving things within a window, drawing. `hold` waits before moving, `path:"human"` moves along a curve at a hand's pace, `jitter` adds a slight tremor, `modifiers` holds keys such as Option |
-| `hover` | Rests the real pointer on an element or coordinate and returns the window at that moment: tooltips, hover menus, `:hover` styles. It brings the app forward and moves your mouse briefly, then puts both back |
+| `hover` | Shows what appears when the pointer rests on an element or coordinate (tooltips, hover menus, `:hover` styles) and returns the window at that moment. Native Mac controls marked `ShowAlternateUI` are expanded in the background; otherwise it brings the app forward and moves your mouse briefly, then puts both back |
 | `set_value` | Writes an element's value directly; chooses an option of a drop-down list by its name |
 | `perform_action` | Performs an element's accessibility action |
 | `invoke_menu` | Runs a menu command by its path, also for apps with no window (File > New, for example) |
@@ -221,6 +221,6 @@ The first four items apply to Mac. See [Windows](windows.md) for platform detail
 - With an input method on, web text fields receive input events without per-key keydown events; rich text editors (contenteditable) are typed into in the background with whole-text key events, and need `foreground:true` (paste, then the clipboard is restored) when reading back does not confirm the text.
 - On other Spaces, only windows the app has already created accessibility objects for can be found; the app's main window always can.
 - Background mouse events go through SkyLight, a private interface, which may need adjusting after macOS updates.
-- Hover effects (hover menus on web pages, `:hover` styles) cannot be triggered in the background: apps track the pointer only in the active window, and pointer moves sent in the background do not reach web pages. Use the `hover` tool when hovering matters; it borrows your mouse and the front window for a moment.
+- Hover effects (hover menus on web pages, `:hover` styles, tooltips) cannot be triggered in the background, except on native Mac controls marked `ShowAlternateUI`: apps track the pointer only in the active window, and pointer moves sent in the background do not reach web pages. Use the `hover` tool when hovering matters; it borrows your mouse and the front window for a moment.
 - The browser extension reads and operates pages through page scripts: a few sites ignore clicks made by scripts, and dragging works within one embedded page only; it cannot operate other extensions' pages or the browser's internal pages. Mac supports Chrome. Windows supports Chrome and Edge. Several profiles with the extension all work, told apart in the list of tabs by the names you gave them.
 - The development build (`bin/ucu`) has the permissions of the app that started it; another terminal or agent app needs granting again. The installed UCU.app does not have this problem.
