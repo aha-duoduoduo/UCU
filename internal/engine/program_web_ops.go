@@ -398,8 +398,11 @@ func (p *program) webCheck(a programArgs, one func(*aim, string) (platform.Node,
 }
 
 // findTab is the tab a program names by a part of its title, site or address, the last used
-// of several, or the one the user is looking at when it names none.
+// of several, or the one the user is looking at when it names none or says "active".
 func (p *program) findTab(words string) (any, error) {
+	if namesActiveTab(strings.TrimSpace(words)) {
+		words = ""
+	}
 	args := map[string]any{}
 	if words == "" {
 		args["active"] = true

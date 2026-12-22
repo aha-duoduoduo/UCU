@@ -141,6 +141,11 @@ func (e *Engine) ambiguousTabsError(session, name string, candidates []browser.L
 	return fmt.Errorf("%d tabs match %q: %s. Pass tab_id to choose one", len(candidates), name, strings.Join(parts, "; "))
 }
 
+// namesActiveTab says whether a tab's name stands for the one the user is looking at.
+func namesActiveTab(name string) bool {
+	return strings.EqualFold(name, "active") || strings.EqualFold(name, "current")
+}
+
 // resolveTabName finds a tab id by exact tab id, title/URL substring, or "active"/"current",
 // matching the same ordering and privacy boundaries as browser_tabs.
 func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int, error) {
@@ -160,8 +165,7 @@ func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int
 		}
 	}
 	sortByUse(tabs)
-	active := strings.EqualFold(name, "active") || strings.EqualFold(name, "current")
-	if active {
+	if namesActiveTab(name) {
 		for _, t := range tabs {
 			if t.Focused {
 				if t.Origin == "" || e.siteRefused(session, t.Origin) {

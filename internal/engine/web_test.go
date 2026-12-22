@@ -1671,6 +1671,27 @@ func TestWebFindAndTabKeyword(t *testing.T) {
 	}
 }
 
+// An agent used to tab="active" in the browser tools writes tab("active") in a program too: it
+// was looked up as a word of the title and not found.
+func TestProgramTabActive(t *testing.T) {
+	ctl := withRules(t, `{"allow": ["site:https://shop.example"], "confirm_risky": false}`)
+	e := New(ctl)
+	e.cursor = false
+	fakeExtension(t, e.Browser, func(command string) map[string]any {
+		if command == "tabs" {
+			return map[string]any{"tabs": []map[string]any{
+				{"tabId": 11, "title": "Orders", "url": "https://shop.example/orders", "origin": "https://shop.example", "active": false, "focused": false, "idle": 20},
+				{"tabId": 14, "title": "Shop Home", "url": "https://shop.example/", "origin": "https://shop.example", "active": true, "focused": true, "idle": 0},
+			}}
+		}
+		return map[string]any{"done": true}
+	})
+	res := e.Call("s", "test", "run_script", json.RawMessage(`{"code":"return [tab(\"active\"), tab(\"Current\"), tab(), tab(\"orders\")].map((t) => t.id).join()"}`))
+	if res.IsError || !strings.Contains(res.Text, "14,14,14,11") {
+		t.Fatalf("tabs named active, Current, nothing and orders: %s", res.Text)
+	}
+}
+
 // Mutating actions by tab name must not silently hit another tab of the same title after
 // the user switches to it: multiple matches stop and list tab IDs, unless this session has
 // read exactly one of them; explicit tab="active" and read-only lookups keep working.
