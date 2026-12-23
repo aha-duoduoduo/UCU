@@ -611,25 +611,34 @@ export function coverOf(expectOrigin, number, index, at, iframesOnly = false) {
     el = globalThis.__ucu?.byId.get(number);
     if (!el || !el.isConnected) return { error: "stale_element", message: `element ${number} is gone; read the page again` };
   } else {
-    const frameIn = (root) => {
+    const frames = [];
+    const look = (root) => {
       for (const child of root.querySelectorAll("*")) {
-        if (child.matches("iframe,frame")) {
-          if (index >= 0 && child.contentWindow === window[index]) return child;
-          // Chrome 154 omits shadow frames from window.frames. A same-origin
-          // frame can still be identified by the slot in its isolated world.
-          if (index < 0 && at.slot) {
-            try {
-              if (child.contentWindow?.__ucu?.slot === at.slot) return child;
-            } catch { /* A cross-origin frame cannot be identified this way. */ }
-          }
-        }
-        if (child.shadowRoot) {
-          const nested = frameIn(child.shadowRoot);
-          if (nested) return nested;
-        }
+        if (child.matches("iframe,frame")) frames.push(child);
+        if (child.shadowRoot) look(child.shadowRoot);
       }
     };
-    el = frameIn(document);
+    look(document);
+    // Chrome 154 omits shadow frames from window.frames. A same-origin one can still be
+    // identified by the slot in its isolated world, another by its size and address.
+    const slotted = (child) => {
+      try {
+        return child.contentWindow?.__ucu?.slot === at.slot;
+      } catch {
+        return false;
+      }
+    };
+    const sized = (child) => {
+      const { paddingLeft, paddingRight, paddingTop, paddingBottom } = getComputedStyle(child);
+      const width = child.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+      const height = child.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+      return ![...Array(window.length).keys()].some((i) => window[i] === child.contentWindow) && Math.abs(width - at.width) <= 1 && Math.abs(height - at.height) <= 1;
+    };
+    const only = (list) => (list.length === 1 ? list[0] : undefined);
+    const alike = index < 0 ? frames.filter(sized) : [];
+    el = index >= 0
+      ? frames.find((child) => child.contentWindow === window[index])
+      : ((at.slot && frames.find(slotted)) || only(alike) || only(alike.filter((child) => child.src === at.src)));
     if (!el) return { error: "stale_element", message: "cannot locate the embedded page; read the page again" };
   }
   const labels = [...(el.labels ?? [])];

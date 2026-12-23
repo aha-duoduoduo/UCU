@@ -10,7 +10,7 @@
 export function probeFrame() {
   let index = -1;
   for (let i = 0; parent !== window && i < parent.length; i++) if (parent[i] === window) index = i;
-  return { index, slot: globalThis.__ucu?.slot ?? null };
+  return { index, slot: globalThis.__ucu?.slot ?? null, width: innerWidth, height: innerHeight, state: document.readyState, age: performance.now() };
 }
 
 /**
@@ -377,6 +377,9 @@ export function collectPage(expectOrigin, slot, first, detail) {
       const scaleY = rect.height / (node.offsetHeight || rect.height);
       items.push({
         frame,
+        src: node.src,
+        width: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        height: node.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
         name: clean(node.title || node.getAttribute("aria-label")).slice(0, 100),
         left: rect.left + (node.clientLeft + parseFloat(style.paddingLeft)) * scaleX,
         top: rect.top + (node.clientTop + parseFloat(style.paddingTop)) * scaleY,

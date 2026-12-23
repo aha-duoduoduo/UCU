@@ -431,6 +431,14 @@ func (c Calls) send(l *link, command string, at At, extra, result any) error {
 	return c.sendFor(l, command, at, at.TabID, extra, result)
 }
 
+// ended is why nobody waits for the call any more: it was given up, or its time is over.
+func (c Calls) ended() error {
+	if errors.Is(c.ctx.Err(), context.DeadlineExceeded) {
+		return &Error{Code: "no_answer", Message: "the page did not answer in the time there was for it"}
+	}
+	return &Error{Code: "stopped", Message: "the call was cancelled"}
+}
+
 func (c Calls) sendFor(l *link, command string, given At, id int, extra, result any) error {
 	session := ""
 	if given.group != nil {
@@ -442,7 +450,7 @@ func (c Calls) sendFor(l *link, command string, given At, id int, extra, result 
 	acts := actCommands[command]
 	stop := func() error { // why to go no further
 		if c.ctx.Err() != nil {
-			return &Error{Code: "stopped", Message: "the call was cancelled"}
+			return c.ended()
 		}
 		if acts && c.ready != nil {
 			return c.ready(given)
@@ -569,7 +577,7 @@ var actCommands = map[string]bool{"open": true, "hover": true, "click": true, "t
 const stallLook = 300 * time.Millisecond
 
 // pageCommands wait for the page: a dialog it has open holds them up.
-var pageCommands = map[string]bool{"snapshot": true, "elements": true, "rows": true, "name": true, "point": true,
+var pageCommands = map[string]bool{"snapshot": true, "find": true, "elements": true, "rows": true, "name": true, "point": true,
 	"spots": true, "probe": true, "changes": true, "press": true, "hover": true, "unusable": true, "quiet": true, "click": true, "type": true, "scroll": true, "navigate": true, "close": true}
 
 // Held is a command that was sent and waits for something other than the extension: Cause.

@@ -43,7 +43,7 @@
 
 两个浏览器同时连着的情况（同名页面、按编号操作、指定浏览器打开、其中一个退出）由 `make e2e RUN=TestTwoBrowsers` 检查，不占屏幕。Windows 上同时开着 Chrome 和 Edge，各打开一页同名的假网页，让智能体“接着填我正在看的那张表”，看做的是不是最近用的那一页。
 
-Mac 上这些和“拒绝的网站不读、不操作、跳转后停下”另有端到端测试：`make e2e RUN='TestPages|TestBrowserExtension'`，其中在屏幕上的部分要加 `UCU_E2E_FOCUS=1`。
+Mac 上这些和“拒绝的网站不读、不操作、跳转后停下”另有端到端测试：`make e2e RUN='TestPages|TestBrowserExtension|TestEmbeddedPages'`，其中在屏幕上的部分要加 `UCU_E2E_FOCUS=1`。
 
 ## Windows 上要特别看的
 

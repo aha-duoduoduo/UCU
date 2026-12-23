@@ -204,7 +204,7 @@ func (c Calls) Navigate(at At, url string) (Went, error) {
 // the page another way than by a command, which asks by itself.
 func (c Calls) Ready(at At) error {
 	if c.ctx.Err() != nil {
-		return &Error{Code: "stopped", Message: "the call was cancelled"}
+		return c.ended()
 	}
 	if c.ready == nil {
 		return nil
@@ -243,6 +243,7 @@ type FoundPage struct {
 	Matches    int    `json:"matches"`
 	Shown      int    `json:"shown"`
 	TotalLines int    `json:"totalLines"`
+	Unread     int    `json:"unread"` // embedded pages that were not searched (Whole)
 }
 
 // Find searches a tab's page (including embedded pages) by text and/or role.

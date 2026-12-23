@@ -396,6 +396,9 @@ func (e *Engine) webFind(session string, a webFindArgs) Result {
 	e.noteTabRead(session, at.TabID)
 	var b strings.Builder
 	fmt.Fprintf(&b, "Tab %d: %q — %s\n", at.TabID, clip(found.Title, 80), found.URL)
+	if found.Unread > 0 {
+		fmt.Fprintf(&b, "%d embedded page(s) could not be read now and were not searched.\n", found.Unread)
+	}
 	if found.Matches == 0 {
 		fmt.Fprintf(&b, "No matches in %d page lines.\n", found.TotalLines)
 		return Result{Text: b.String()}
@@ -542,7 +545,7 @@ func (e *Engine) webAfter(session string, at browser.At, tab browser.TabNow, don
 // begun notes for a program whether a failed action may have done something.
 func (e *Engine) begun(err error) {
 	switch browser.Code(err) {
-	case "covered", "hidden", "disabled", "not_editable", "no_option", "stale_element", "stopped", browser.Changed, browser.OriginChanged:
+	case "covered", "hidden", "disabled", "not_editable", "no_option", "stale_element", "stopped", "no_answer", browser.Changed, browser.OriginChanged:
 		return
 	}
 	if e.prog != nil {
@@ -584,7 +587,7 @@ func (e *Engine) webFailed(err error) Result {
 		text += ". It may be something to close or answer first. If it is not in the way after all, " + forceFlag + " clicks regardless."
 	case "hidden", "disabled":
 		text += ". Another step may have to come first; read the page again. " + forceFlag + " clicks regardless."
-	case "not_editable", "failed", "no_result":
+	case "not_editable", "failed", "no_result", "no_answer":
 		text += "." + e.webInstead()
 	case browser.Changed:
 		text += ". Nothing was done; read the page again."

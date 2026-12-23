@@ -482,6 +482,9 @@ func (p *program) pageAfter(e *Engine, failed bool) string {
 		return err.Error() + "\n"
 	}
 	page, err := e.webReading(p.session, at, browser.Reading{Session: p.session, MaxChars: webChars, ChangesOnly: true, Peek: !failed})
+	if browser.Code(err) == "no_answer" {
+		return fmt.Sprintf("How tab %d looks after this is not known: %v.\n", tab.ID, err)
+	}
 	if err != nil {
 		return e.webFailed(err).Text + "\n"
 	}

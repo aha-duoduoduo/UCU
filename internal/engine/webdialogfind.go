@@ -59,6 +59,9 @@ const (
 	busyPageWait      = 10 * time.Second
 )
 
+// readsPage are the commands that read a whole page.
+var readsPage = map[string]bool{"snapshot": true, "find": true, "elements": true, "rows": true}
+
 // unanswered gives up a command in a page that shows and has stopped answering anything, with
 // no dialog found for it (stalled). A page that is on its way elsewhere is waited for.
 func (e *Engine) unanswered(at browser.At, command string, waited time.Duration, before *browserWindows) error {
@@ -74,6 +77,11 @@ func (e *Engine) unanswered(at browser.At, command string, waited time.Duration,
 	if main := browserWindow(pid, tab.Window); !opened && main.win.ID != 0 {
 		inside, _ := dialogsInside(pid, main.win.ID)
 		opened = len(inside) > 0
+	}
+	// The extension itself gives up a page that gives no sign before it reads it (inject.js). A
+	// large one answers nothing while it is read, 100,000 buttons for 7 s (Chrome 155, 2026-12-23).
+	if !opened && readsPage[command] {
+		return nil
 	}
 	// Probe twice back-to-back: a single probe can time out during brief script GC or a
 	// navigation transition, whereas two consecutive timeouts confirm the page is blocked.

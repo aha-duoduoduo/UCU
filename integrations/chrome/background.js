@@ -11,7 +11,8 @@
 
 import { addToGroup, closeGroup, groupWindow, sessionGroup } from "./groups.js";
 import { unwatchDialogs, watchDialogs } from "./dialogs.js";
-import { CommandError, frameOfElement, frameTree, linesOf, originOf, readDocuments, keptInView, readRows, runInPage, sitesIn, throughParents } from "./frames.js";
+import { frameOfElement, frameTree, linesOf, originOf, readDocuments, keptInView, readRows, sitesIn, throughParents } from "./frames.js";
+import { CommandError, inject, ready, runInPage, signOf } from "./inject.js";
 import { findLines, listing } from "./listing.js";
 import { cancelCall, changesSince, quietFor } from "./collect.js";
 import { instance } from "./numbers.js";
@@ -82,17 +83,19 @@ class Job {
     if (this.cancelled) throw new CommandError("stopped", "the call was cancelled");
   }
 
-  act(args, func, params) {
+  async act(args, func, params) {
+    this.go();
+    await ready(args);
     this.go();
     this.where = { tabId: args.tabId, expectOrigin: null, documentId: args.documentId };
-    return runInPage(args, func, [...params, { call: this.call, expect: args.expect }]);
+    return inject(args, func, [...params, { call: this.call, expect: args.expect }], "ISOLATED", true);
   }
 }
 
 function cancel(job) {
   if (job.cancelled) return;
   job.cancelled = true;
-  if (job.where) runInPage(job.where, cancelCall, [job.call]).catch(() => {});
+  if (job.where) inject(job.where, cancelCall, [job.call], "ISOLATED", true).catch(() => {});
   job.undo?.();
 }
 
@@ -268,6 +271,8 @@ async function keepingNewTabsBehind(from, group, act) {
   return tabs.filter(Boolean);
 }
 
+const WATCH_WAIT = 300; // ms an embedded page the action is not in is given to be watched
+
 /**
  * Runs act, an agent's action in a page, and returns the dialogs the page opened meanwhile
  * that Chrome answered by itself, and how many milliseconds the timers it set may take yet
@@ -277,14 +282,21 @@ async function watchingDialogs(args, act) {
   const key = `_${crypto.randomUUID()}`;
   const tree = await frameTree(args.tabId);
   const open = new Set([args.expectOrigin, ...(args.frames ?? [])]);
-  const documents = [...tree.values()].filter((frame) => frame.chain.every((site) => open.has(site))).map((frame) => frame.documentId);
-  const each = (func) => Promise.all(documents.map((documentId) => runInPage({ tabId: args.tabId, documentId }, func, [key], "MAIN").catch(() => null)));
-  await each(watchDialogs);
+  const documents = [...tree.values()].filter((frame) => frame.chain.every((site) => open.has(site)));
+  const run = ({ documentId }, func) => inject({ tabId: args.tabId, documentId }, func, [key], "MAIN", true);
+  const watched = await Promise.all(
+    documents.map(async (frame) => {
+      const { frameId, documentId } = frame;
+      const wait = frameId === 0 ? Infinity : documentId === args.documentId ? undefined : WATCH_WAIT;
+      await signOf({ tabId: args.tabId, documentId, wait });
+      return run(frame, watchDialogs).then(() => frame);
+    }).map((one) => one.catch(() => null)),
+  );
   let ended;
   try {
     await act();
   } finally {
-    ended = await each(unwatchDialogs);
+    ended = await Promise.all(watched.filter(Boolean).map((frame) => run(frame, unwatchDialogs).catch(() => null)));
   }
   return { dialogs: ended.flatMap((one) => one?.seen ?? []), later: Math.max(0, ...ended.map((one) => Number(one?.later) || 0)) };
 }
@@ -498,10 +510,11 @@ const handlers = {
   /** Searches the page's lines (including embedded pages) by text and/or role. */
   async find(args) {
     await requireOrigin(args);
-    const { items, url, title } = await readDocuments(args, false);
+    const { items, url, title, unread } = await readDocuments(args, false);
     return {
       url,
       title,
+      unread,
       ...findLines(linesOf(items), {
         text: args.text ?? "",
         role: args.role ?? "",
@@ -536,7 +549,7 @@ const handlers = {
 
   /** Answered at once, unless the page's script is held up. */
   async probe(args) {
-    return runInPage({ tabId: args.tabId }, () => ({ done: true }));
+    return inject({ tabId: args.tabId }, () => ({ done: true }), [], "ISOLATED", true);
   },
 
   async hover(args, job) {
@@ -717,7 +730,7 @@ const handlers = {
           await settle(args.tabId, args.settle ?? 200);
         } finally {
           if (clicked.watchingDialogs) {
-            dlg = await runInPage(args, finishDialogWatch).catch(() => null);
+            dlg = await inject(args, finishDialogWatch, [], "ISOLATED", Boolean(args.documentId)).catch(() => null);
           }
         }
       });
@@ -743,7 +756,7 @@ const handlers = {
           await settle(args.tabId, args.settle ?? 200);
         } finally {
           if (result?.watchingDialogs) {
-            dlg = await runInPage(args, finishDialogWatch).catch(() => null);
+            dlg = await inject(args, finishDialogWatch, [], "ISOLATED", Boolean(args.documentId)).catch(() => null);
           }
         }
       });

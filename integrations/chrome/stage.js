@@ -4,7 +4,7 @@
 // other window when it is made without focus (Mac, 2026-12-18), and goes back to where it was
 // once the agent is done with it. The daemon keeps the window drawing while covered.
 
-import { CommandError } from "./frames.js";
+import { CommandError } from "./inject.js";
 
 const staged = new Map(); // tab id -> { windowId, from, index }: its own window, and where it was
 
