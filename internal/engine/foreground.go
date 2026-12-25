@@ -144,9 +144,8 @@ func (e *Engine) inForeground(t target, points [][2]float64, fn func() error) er
 	}
 	fgRestoreAfter(prev, t)
 	fgWarpMouse(mx, my)
-	if prev.window == 0 { // an app may come forward once more for what it was sent
-		fgGuardFocus(t.app.PID, t.win.ID, prev, 3*time.Second, platform.SendBacks)
-	}
+	platform.BacksExplained(t.app.PID) // this call brought the app forward on purpose
+	fgGuardFocus(t.app.PID, t.win.ID, prev, 3*time.Second, platform.SendBacks)
 	return err
 }
 

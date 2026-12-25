@@ -20,20 +20,32 @@ var switching struct {
 // it. People press Return all the time while they type, so it counts for no longer.
 const returnOpens = time.Second
 
+var readSwitchInput = switchInput // a variable for tests
+
 // WatchSwitching watches for the span and returns whether the user may have brought the
 // app now in front forward themselves since this call.
 func WatchSwitching(span time.Duration) (switched func() bool) {
-	start, s := time.Now(), &switching
+	s := &switching
 	s.Lock()
-	defer s.Unlock()
+	if s.running {
+		switches, returns := readSwitchInput()
+		now := time.Now()
+		if switches {
+			s.last = now
+		}
+		if returns {
+			s.returned = now
+		}
+	} else {
+		s.running = true
+		readSwitchInput() // presses of before
+		go watchSwitching()
+	}
+	start := time.Now()
 	if end := start.Add(span); end.After(s.until) {
 		s.until = end
 	}
-	if !s.running {
-		s.running = true
-		switchInput() // presses of before
-		go watchSwitching()
-	}
+	s.Unlock()
 	return func() bool {
 		lookForSwitch() // a click a moment ago may already have brought the app forward
 		s.Lock()
@@ -62,7 +74,7 @@ func lookForSwitch() {
 	s := &switching
 	s.Lock()
 	defer s.Unlock()
-	switches, returns := switchInput()
+	switches, returns := readSwitchInput()
 	now := time.Now()
 	if switches {
 		s.last = now

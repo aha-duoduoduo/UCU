@@ -693,3 +693,55 @@ func TestStandDownStopsFileKeyWatches(t *testing.T) {
 		t.Fatalf("standDown did not stand down File Explorer key watches: got pid %d, want 6220", gotPID)
 	}
 }
+
+// Guards post-foreground focus restoration on Windows (where KeyboardWindow is non-zero):
+// when LibreOffice Calc closed its right-click context menu 20-46 ms after fgRestoreAfter,
+// it stole foreground back and stayed in front for 522 s because fgGuardFocus only ran when
+// prev.window == 0 (Windows 11, 2026-12-25).
+func TestInForegroundStartsFocusGuardWithWindowID(t *testing.T) {
+	origAdmin, origFront, origAct, origKbdIn, origPtIn, origKeysOnly, origKeysKept, origRelMods, origHasKbd, origWarp, origRestore, origGuard, origIdle := fgAdminHolds, fgUserFront, fgActivate, fgKeyboardIn, fgPointIn, fgKeysOnlyTo, fgKeysKept, fgReleaseMods, fgHasKeyboard, fgWarpMouse, fgRestoreAfter, fgGuardFocus, fgWaitIdle
+	origStays, origInt, origPtr, origActDelay, origSettleDelay := keyboardStays, interrupted, pointerNow, fgActivateDelay, fgSettleDelay
+	t.Cleanup(func() {
+		fgAdminHolds, fgUserFront, fgActivate, fgKeyboardIn, fgPointIn, fgKeysOnlyTo, fgKeysKept, fgReleaseMods, fgHasKeyboard, fgWarpMouse, fgRestoreAfter, fgGuardFocus, fgWaitIdle = origAdmin, origFront, origAct, origKbdIn, origPtIn, origKeysOnly, origKeysKept, origRelMods, origHasKbd, origWarp, origRestore, origGuard, origIdle
+		keyboardStays, interrupted, pointerNow, fgActivateDelay, fgSettleDelay = origStays, origInt, origPtr, origActDelay, origSettleDelay
+	})
+
+	prevWin := front{pid: 8396, window: 6097576}
+	fgAdminHolds = func() error { return nil }
+	fgUserFront = func(int) front { return prevWin }
+	fgActivate = func(int, uint32) error { return nil }
+	fgKeyboardIn = func(int, uint32) bool { return true }
+	fgPointIn = func(int, uint32, float64, float64) bool { return true }
+	fgKeysOnlyTo = func(int) func() { return func() {} }
+	fgKeysKept = func() int { return 0 }
+	fgReleaseMods = func() {}
+	fgHasKeyboard = func(int) bool { return true }
+	fgWarpMouse = func(float64, float64) {}
+	fgRestoreAfter = func(front, target) {}
+	fgWaitIdle = func(*Engine) error { return nil }
+	keyboardStays = func(int, uint32) bool { return true }
+	interrupted = func() bool { return false }
+	pointerNow = func() (float64, float64) { return 100, 100 }
+	fgActivateDelay = 0
+	fgSettleDelay = 0
+
+	var guardCalls int
+	var gotPID int
+	var gotWin uint32
+	var gotPrev front
+	fgGuardFocus = func(pid int, wid uint32, prev front, span time.Duration, most int) {
+		guardCalls++
+		gotPID, gotWin, gotPrev = pid, wid, prev
+	}
+
+	tgt := target{
+		app: platform.App{PID: 2020, Name: "LibreOffice"},
+		win: platform.Window{ID: 7866878, X: 0, Y: 0, W: 1400, H: 850},
+	}
+	if err := New(nil).inForeground(tgt, [][2]float64{{16, 338}}, func() error { return nil }); err != nil {
+		t.Fatalf("inForeground: %v", err)
+	}
+	if guardCalls != 1 || gotPID != 2020 || gotWin != 7866878 || gotPrev != prevWin {
+		t.Fatalf("fgGuardFocus calls=%d pid=%d win=%d prev=%+v, want 1 / 2020 / 7866878 / %+v", guardCalls, gotPID, gotWin, gotPrev, prevWin)
+	}
+}
