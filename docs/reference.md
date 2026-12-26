@@ -5,6 +5,7 @@ English | [简体中文](reference.zh-CN.md)
 - [Connecting agents](#connecting-agents)
 - [The command line](#the-command-line)
 - [Tools](#tools)
+- [Approvals and system permissions](#approvals-and-system-permissions)
 - [Settings](#settings)
 - [Updates](#updates)
 - [Browser extension](#browser-extension)
@@ -156,6 +157,14 @@ Web pages take the same functions: `tab("sign-up")` is a tab that is open, by a 
 
 On Windows, window positions and sizes are in physical screen pixels, and common shortcuts use Ctrl. Lists provide only the rows in view. Scroll to read more. On either platform, a program can click by screenshot coordinates when a window exposes no elements and include a screenshot with its result.
 
+## Approvals and system permissions
+
+**Apps and websites.** The first time an agent uses an app or a website, UCU asks: don't allow, allow for this session, or, under more options, always allow or always deny. The apps and websites that are always allowed or always denied are listed in the UCU window, where each can be changed or removed and **Manage** removes several at once. You can also deny an app, or allow a website, before any agent asks for it. A website can be widened to its whole domain, so its subdomains need no approval of their own, and one switch allows every website, after a warning. A denial always wins: a website you denied stays denied under an allowed domain, and with every website allowed.
+
+**The three Mac permissions.** Accessibility is for reading and operating apps, Screen & System Audio Recording for seeing windows, and Input Monitoring only for noticing the pause shortcut; what you type is not recorded. After turning on screen recording, choose **Quit & Reopen** when macOS asks. All three can be turned off in System Settings at any time.
+
+**System prompts on the Mac.** With an app connected that receives them, UCU sends it the prompt's screenshot and the program that asked; you choose a button or type the password there, and UCU does the same on the Mac and tells you whether macOS accepted it. With no app connected, the prompts simply stay on the Mac. If the same program keeps asking for a password, you can choose **Always Allow** for it: UCU then fills that prompt with the password stored in your keychain, and tells the connected app each time. These rules are listed in the UCU window, where you can remove them at any time. Without Always Allow, UCU keeps no passwords. The interface is described in [requests.md](requests.md) (in Chinese).
+
 ## Settings
 
 Settings are in `config.json` in the data folder; changes from the menu bar are written back to it:
@@ -195,7 +204,49 @@ UCU comes with a Chrome extension so agents can read and operate web pages tab b
 - **Drags and long presses in pages:** `browser_drag` and `browser_click` with `hold` make pointer, mouse and drag-and-drop events in the page by default (`mode:"page"`), with the tab in the background. Pages that accept only real input (a native range, canvases, slider puzzles) ignore those: `mode:"window"` sends real events to Chrome's window from the background, showing the agent's tab for the moment and your tab again afterwards, without moving your pointer; `mode:"foreground"` uses the real pointer. In a tab that is not showing, Chrome runs the page's own timers at most once a second, so a long press there may need a second more.
 - **New tabs stay behind:** a link or page that opens a new tab when the agent clicks opens it in the background, in the agent's tab group, so the page you are looking at stays in front, even when the agent works in that very tab.
 
-To install it, see [Installing the Chrome extension](../README.md#installing-the-chrome-extension) on the home page. Mac supports Google Chrome; Windows supports Chrome and Edge.
+### Installing the extension
+
+The extension is optional and, for now, installed in the browser's Developer mode. Mac supports Google Chrome; Windows supports Chrome and Microsoft Edge.
+
+In the UCU window, open **Controls** and click **Install** beside **Browser Extension**. A connected agent installs it, and UCU still asks before the agent uses the browser. **Refresh** checks whether an installed extension can reconnect. If no supported agent can run, **Open Extensions** opens the extensions page and, for a new install, the extension folder.
+
+To install by hand on Mac:
+
+1. Prepare the extension's files. This copies them into UCU's data folder, prints the folder's path and shows it in Finder:
+
+   ```bash
+   /Applications/UCU.app/Contents/MacOS/ucu extension
+   ```
+
+   If you have linked `ucu` into your terminal ([The command line](#the-command-line)), `ucu extension` does the same.
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode** at the top right.
+3. Click **Load unpacked** and choose that folder, `~/Library/Application Support/com.infinite-explorations.UCU/chrome-extension`. In the file dialog, Cmd+Shift+G lets you paste the path.
+4. To check that it works, ask an agent to list your Chrome tabs. Tabs on sites you have not approved are only counted; the first time the agent needs one of them, UCU asks you.
+
+- Nothing else needs configuring: each time UCU starts, it registers itself with Chrome as the extension's native messaging host.
+
+### Installing the extension on Windows
+
+On Windows, the same extension works with Chrome and Microsoft Edge. The window uses the default browser when both are installed and neither already has the extension.
+
+To install by hand:
+
+1. Run the command below. It prepares the extension's files, prints the path of their folder, and opens File Explorer with the folder `chrome-extension` selected:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Programs\UCU\bin\ucu.exe" extension
+   ```
+
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode** at the top right. In Edge, open `edge://extensions` and turn on **Developer mode** in the left pane; when the window is narrow, the pane is behind the menu button at the top left.
+3. Drag the folder `chrome-extension` from File Explorer onto the extensions page. Drag the folder itself, not a file in it.
+
+If the browser shows the folder as a web page, Developer mode was off: turn it on, reload the extensions page, and drag again. Instead of dragging, you can click **Load unpacked**, paste the path into the **Folder** box at the bottom and click **Select Folder**.
+
+To check that it works, ask an agent to list your browser's tabs.
+
+- Each time UCU starts, it registers itself with Chrome and Edge as the extension's native messaging host, under your user in the registry.
+
+### Updating the extension
 
 When UCU is updated, it copies the new extension files into the same folder, and the extension normally reloads within half a minute. If the update notice persists, open the extensions page, enable Developer mode, switch UCU on and reload it.
 
