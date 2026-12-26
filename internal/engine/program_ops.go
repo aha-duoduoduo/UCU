@@ -241,7 +241,7 @@ func (p *program) fill(a programArgs) (any, error) {
 	if writesWhole && !n.Web && !hidden {
 		// Where this does nothing it is typed, as elsewhere.
 		if _, err := p.partQuiet("set_value", a.with(map[string]any{"element": n.ID, "value": want}), what); err == nil {
-			if v, err := p.holdsWithin(400*time.Millisecond, n, want); err == nil {
+			if v, err := p.holdsWithin(wroteTime, n, want); err == nil {
 				p.done = append(p.done, doneStep{line: p.line, what: what, seen: true})
 				p.filled = &axField{*p.last, &n}
 				return v, nil
@@ -317,7 +317,7 @@ func (p *program) fill(a programArgs) (any, error) {
 		return nil, nil
 	}
 	if !n.Web {
-		if v, err := p.holdsWithin(400*time.Millisecond, n, want); err == nil {
+		if v, err := p.holdsWithin(wroteTime, n, want); err == nil {
 			return v, nil
 		}
 		// The fields of a save panel in the background do not select all (macOS 27.2).
@@ -328,10 +328,16 @@ func (p *program) fill(a programArgs) (any, error) {
 	return p.holds(n, want)
 }
 
+// How long a field may take to show what was written; variables for tests.
+var (
+	wroteTime = 400 * time.Millisecond  // before it is written another way
+	holdsTime = 1500 * time.Millisecond // before the write counts as failed
+)
+
 // holds reads an element back until it holds the value: a page in the background takes its
 // time.
 func (p *program) holds(n platform.Node, want string) (any, error) {
-	return p.holdsWithin(1500*time.Millisecond, n, want)
+	return p.holdsWithin(holdsTime, n, want)
 }
 
 func (p *program) holdsWithin(wait time.Duration, n platform.Node, want string) (any, error) {

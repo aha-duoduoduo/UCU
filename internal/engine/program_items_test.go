@@ -107,6 +107,7 @@ func TestProgramTakesTheFileNotItsNameColumn(t *testing.T) {
 // A field takes a whole text at once; one that does not is typed into, and what it then
 // holds decides, never what was sent.
 func TestFillOnWindows(t *testing.T) {
+	refusesSoon(t)
 	for _, c := range []struct {
 		takes  string // the tool that works in this app
 		did    string

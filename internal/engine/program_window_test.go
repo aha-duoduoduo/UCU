@@ -104,6 +104,15 @@ func inFakeWindow(t *testing.T, nodes ...platform.Node) *fakeWindow {
 	return w
 }
 
+// refusesSoon is for windows that never take what is written: a refusal is certain at the
+// first look here, and waiting it out took 8 of the package's 72 s (2026-12-26).
+func refusesSoon(t *testing.T) {
+	t.Helper()
+	wrote0, holds0 := wroteTime, holdsTime
+	t.Cleanup(func() { wroteTime, holdsTime = wrote0, holds0 })
+	wroteTime, holdsTime = 60*time.Millisecond, 150*time.Millisecond
+}
+
 func (w *fakeWindow) set(id int, value any) {
 	for i := range w.nodes {
 		if w.nodes[i].ID == id {
@@ -201,6 +210,7 @@ func TestProgramCannotRewriteItsRequests(t *testing.T) {
 // A field that shows 00123 is not one that holds 123, nor does a lost space go unnoticed:
 // such a fill was skipped, and reported as done (review of 2026-12-13).
 func TestFillComparesWholeText(t *testing.T) {
+	refusesSoon(t)
 	field := platform.Node{ID: 5, Role: "AXTextField", Label: "Code", TextInput: true, Web: true}
 	slider := platform.Node{ID: 5, Role: "AXSlider", Label: "Code"}
 	popup := platform.Node{ID: 5, Role: "AXPopUpButton", Label: "Code"}
