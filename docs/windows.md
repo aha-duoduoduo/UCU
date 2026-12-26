@@ -4,7 +4,7 @@
 
 ## 范围
 
-按 Windows 10 以上设计。只在 Windows 11 23H2（x64，200% 缩放）上测过，Windows 10 没有测过；不在 WSL 上测试，也没有在干净的 Windows 11 上测过安装，因为没有这样的机器，以后有条件再说（见 [AGENTS.md](../AGENTS.md)“已定下的做法”）。发布的安装包只有 amd64（64 位英特尔、AMD 处理器）；`WINARCH=arm64` 能编出 arm64 的程序，没有在真机上运行过。
+按 Windows 10 以上设计。只在 Windows 11 23H2（x64，200% 缩放）上测过，Windows 10 没有测过；WSL 里的接入用测试核对过，不在真机的 WSL 里实测；没有在干净的 Windows 11 上测过安装，因为没有这样的机器，以后有条件再说（见 [AGENTS.md](../AGENTS.md)“已定下的做法”）。发布的安装包只有 amd64（64 位英特尔、AMD 处理器）；`WINARCH=arm64` 能编出 arm64 的程序，没有在真机上运行过。
 
 和 Mac 版一样：智能体经 MCP 接入，在后台读取和操作应用，不动用户的鼠标、键盘和前台窗口；有虚拟光标、授权横幅和主窗口。Windows 用托盘面板。Chrome 扩展原样复用，Chrome 和 Edge 都能用。
 
@@ -367,7 +367,7 @@ MyGo（纯 Go）：托盘图标和托盘弹出面板对应菜单栏图标和弹�
 - 测 Chrome 时先用 `--user-data-dir=<新建的临时目录> --no-first-run --no-default-browser-check --disable-sync` 启动，再把该进程号和窗口号交给 `open_url`。直接按程序名启动会使用默认资料。
 - 测 Edge：只用单独的数据目录，不登录，关掉同步，不改全系统的策略；关闭前的设置见上面“浏览器”。
 - 核对 ChatGPT 桌面版自带操作的关闭与恢复：`make test PKG=./internal/agents/ RUN=TestCodex`；实机在命令行、桌面版的 Codex 和“工作”里各做一次桌面及网页任务，任务不提 UCU，看 UCU 的操作记录。
-- WSL 里的接入（现在定下不在 WSL 上测试，测试程序留着）：`make windows-test PKG=./internal/agents/` 编出的测试程序加 `-test.run TestConnectWSL -test.v`。它在真实的 WSL 里用临时的家目录写设置，再从 WSL 里按写好的内容启动 `ucu.exe` 列出工具，不碰真正的设置；要装好 UCU，并且有一个 Linux 正在运行。
+- WSL 里的接入（不在真机的 WSL 里实测，测试程序留着）：`make windows-test PKG=./internal/agents/` 编出的测试程序加 `-test.run TestConnectWSL -test.v`。它在真实的 WSL 里用临时的家目录写设置，再从 WSL 里按写好的内容启动 `ucu.exe` 列出工具，不碰真正的设置；要装好 UCU，并且有一个 Linux 正在运行。
 - 主要的 Windows 测试各防什么（失败时日志里有窗口的全部元素）：
   - 回放：`TestReplaySameTitledPages`（网址参数和页内位置变动不影响回放，换到同标题的其他路径后停止）、`TestReplayExplorerTabs`（同名文件夹切换标签页后停止，回放找不到只在隐藏页里的文件）。
   - 资源管理器和打开文件：`TestExplorerInBackground`（资源管理器里按编号、坐标加选和取消文件，其他选择、真实鼠标和前台窗口不变；也测剪切粘贴、新建、改名、打开，会占用剪贴板）、`TestShowInFolderLeavesNoProcess`（选中文件不多留资源管理器进程）、`TestDocumentsLeaveStoreAppsRunning`（打开文件不关掉商店应用，系统也不去修复登记）、`TestStoreAppsOpenBehindTheUser`（商店应用一直在用户的窗口后面打开）。
