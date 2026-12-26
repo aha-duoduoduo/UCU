@@ -4,6 +4,14 @@
 
 ## Windows 发布
 
+以下几件先不做，需要时再说：
+
+- [ ] 安装包的代码签名：要买证书，价格见 docs/release.md“定下的事”
+- [ ] 在干净的 Windows 11 上测一遍安装：没有这样的机器
+- [ ] 扩展上架 Chrome 应用商店（Mac 和 Windows 共用）：要准备的见 docs/release.md“浏览器扩展的权限”
+
+还没做：
+
 - [ ] Windows 10 没有测过；测过之后在两份说明里改掉“没有测过”
 - [ ] arm64 的 Windows 安装包：能编出来（`WINARCH=arm64`），没有在真机上运行过，没有发布
 

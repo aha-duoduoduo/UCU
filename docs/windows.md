@@ -4,7 +4,7 @@
 
 ## 范围
 
-按 Windows 10 以上设计。只在 Windows 11 23H2（x64，200% 缩放）上测过，Windows 10 没有测过；不在 WSL 和干净的 Windows 11 上测试（见 [AGENTS.md](../AGENTS.md)“已定下的做法”）。发布的安装包只有 amd64（64 位英特尔、AMD 处理器）；`WINARCH=arm64` 能编出 arm64 的程序，没有在真机上运行过。
+按 Windows 10 以上设计。只在 Windows 11 23H2（x64，200% 缩放）上测过，Windows 10 没有测过；不在 WSL 上测试，也没有在干净的 Windows 11 上测过安装，因为没有这样的机器，以后有条件再说（见 [AGENTS.md](../AGENTS.md)“已定下的做法”）。发布的安装包只有 amd64（64 位英特尔、AMD 处理器）；`WINARCH=arm64` 能编出 arm64 的程序，没有在真机上运行过。
 
 和 Mac 版一样：智能体经 MCP 接入，在后台读取和操作应用，不动用户的鼠标、键盘和前台窗口；有虚拟光标、授权横幅和主窗口。Windows 用托盘面板。Chrome 扩展原样复用，Chrome 和 Edge 都能用。
 
@@ -334,7 +334,7 @@ MyGo（纯 Go）：托盘图标和托盘弹出面板对应菜单栏图标和弹�
 - Windows 也不删除某个程序正当作当前目录的文件夹：Chrome 经一个 `cmd.exe` 启动本机通信程序，当前目录设成 `bin`，本机通信程序运行多久它就待多久。所以本机通信程序发现自己的程序文件没了就退出，卸载程序最多等 8 秒再删文件夹（实测约 3 秒），服务启动后把当前目录换到用户目录。
 - 卸载程序把自己复制到临时文件夹的 `~nsu1.tmp` 再运行，那份约 155 KB 的副本会留下，这是 NSIS 的做法。
 - 验证卸载：用一次性 Windows 账户分别试正常恢复、配置损坏和命令行程序缺失，交互与静默卸载都应移除程序和卸载条目。配置损坏或缺少程序但有恢复记录时应保留数据目录，重装并修正配置后再次卸载应恢复接入前的设置并清理数据。缺少程序也没有恢复记录时应直接清理数据，不提示恢复失败。
-- 安装程序没有代码签名，也不买证书，从网上下载后首次打开时 SmartScreen 可能提示。只有 `make windows-release` 编的写入检查更新的地址，会每天查新版并提醒；`make windows` 和 `make windows-installer` 编的没有，不检查。
+- 安装程序没有代码签名（证书先不买，见 [release.md](release.md)“定下的事”），从网上下载后首次打开时 SmartScreen 可能提示。只有 `make windows-release` 编的写入检查更新的地址，会每天查新版并提醒；`make windows` 和 `make windows-installer` 编的没有，不检查。
 - 发布时由发布脚本在 Mac 上同时编出安装包；只编译和扫描可以运行 `make windows-release`，见 [release.md](release.md)。
 
 ## 测试
