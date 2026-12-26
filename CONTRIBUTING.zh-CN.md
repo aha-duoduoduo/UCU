@@ -38,11 +38,11 @@ Windows 版在 Mac 上交叉编译：`make windows` 生成 `bin/windows`，`make
 - SwiftUI 测试程序，验证文字确实写进了数据模型；
 - Chrome for Testing、Electron 和 WebKit（内嵌 WKWebView 的测试程序）中的网页。
 
-结果只以测试程序自己记录的状态和网页上报的事件为准。同时有一个监视进程检查四件事：
-- 测试应用没有被激活；
-- 键盘焦点没有转移；
-- 输入源没有切换；
-- 真实鼠标没有被移动。
+结果只以测试程序自己记录的状态和网页上报的事件为准。同时有一个监视进程检查没有打扰用户：
+- 测试应用没有被激活，它的窗口没有盖到用户的窗口上面，用户的应用上没有意外弹出窗口；
+- 键盘焦点没有转移，输入源没有切换；
+- 真实鼠标没有被移动，剪贴板没有变；
+- 正在显示的桌面没有切换。
 
 端到端测试使用自己的守护进程和设置（`UCU_HOME`），不影响你的授权列表；授权、倒计时确认、交给用户、暂停的测试通过辅助功能点击 ucu 的面板完成。
 
@@ -53,5 +53,5 @@ Windows 版在 Mac 上交叉编译：`make windows` 生成 `bin/windows`，`make
 - 每个提交只做一件事，说明写清楚改了什么、为什么。界面改动附上截图。
 - 提交的内容不要带个人信息（名字、邮箱、本机路径、证书名）；`scripts/check-public.sh install` 装好推送前的检查。
 - 界面跟随系统语言，没有翻译时用英文。加一种语言：复制 `packaging/l10n/zh-Hans.lproj`，翻译每一行右边的文字，再运行 `go test ./internal/l10n/`，不用改代码。详见 [docs/localization.md](docs/localization.md)。
-- 每个文件的职责见 [DETAILS.md](DETAILS.md)，计划见 [TODO.md](TODO.md)，设计取舍见 [docs/design.md](docs/design.md)。
+- 每个文件的职责见 [DETAILS.md](DETAILS.md)，没做完的事见 [TODO.md](TODO.md)，设计取舍见 [docs/design.md](docs/design.md)。
 - 提交的代码按 MIT 许可证发布。

@@ -14,7 +14,7 @@
 
 每项的网址加上 `?run=名称`（例如 `?run=m1`），结果文件里就能分开。每项都记：有没有做成、用时、智能体调用工具几次、询问几次、网页用的是插件还是窗口、有没有另开标签页、用户的标签页和前台有没有变。调用记录在数据目录的 `actions.jsonl`：`browser_` 开头的和小程序里的 `web.` 步骤是插件，`get_app_state`、`click`、`set_value` 这些作用在浏览器上的是窗口。
 
-在扩展程序中读取已有密码的页面，再把密码显示在替换后的普通输入框。两次读取都不应返回密码。用例 `TestPages/ExistingPassword` 使用独立浏览器和虚构密码。
+读取网页不能返回密码：密码框里已有密码时不返回，网页随后换成普通输入框把密码显示出来，再读也不返回。由 `TestPages/ExistingPassword` 检查，用独立浏览器和虚构密码。
 
 ## 任务
 
@@ -61,7 +61,7 @@ Mac 上这些和“拒绝的网站不读、不操作、跳转后停下”另有�
 
 ## 速度基准测试
 
-`test/bench/run.py` 用独立测试应用（`test/bench/bench_form.swift`、`test/e2e/fixtures/appkit/`）、假网页（`test/pages/`）与无界面测试浏览器，在不碰用户真实数据和真实浏览器的前提下测量速度，支持三项模式：
+`test/bench/run.py` 用独立测试应用（`test/bench/bench_form.swift`、`test/e2e/fixtures/appkit/`）、假网页（`test/pages/`）与无界面测试浏览器，在不碰用户真实数据和真实浏览器的前提下测量速度：
 
 - `python3 test/bench/run.py --mode ucu --label <名称> --out <输出目录>`：直接调用 UCU 测量原生填表、单行长文本输入、网页搜索、网页填表、跨应用复制、长网页滚动的自身耗时（毫秒）。
 - `python3 test/bench/run.py --mode agent --label <名称> --out <输出目录>`：通过 `test/bench/mcp_spy.py` 转发真实智能体（默认 Codex）的每次调用，记录五件真实任务（原生填表、网页搜索、网页填表、跨应用复制、长网页找信息）的通过情况、每轮流程、参数大意、返回字数、模型耗时与 UCU 耗时、输入与输出词元。

@@ -117,7 +117,7 @@ On Windows, run `bin\ucu.exe` from the installation folder or add its folder to 
 | `type_text` | Types text |
 | `press_key` | A key, a shortcut or a sequence of keys |
 | `scroll` | Scrolls at an element or a coordinate, including scroll areas inside web pages |
-| `drag` | Drags from an element or coordinate to another: sliders, selecting text, moving things within a window, drawing. `hold` waits before moving, `path:"human"` moves along a curve at a hand's pace, `jitter` adds a slight tremor, `modifiers` holds keys such as Option |
+| `drag` | Drags from an element or coordinate to another: sliders, selecting text, moving things within a window, drawing. `to_app` and `to_window` drag into another window, another app or the desktop, with the real pointer. `hold` waits before moving, `path:"human"` moves along a curve at a hand's pace, `jitter` adds a slight tremor, `modifiers` holds keys such as Option |
 | `hover` | Shows what appears when the pointer rests on an element or coordinate (tooltips, hover menus, `:hover` styles) and returns the window at that moment. Native Mac controls marked `ShowAlternateUI` are expanded in the background; otherwise it brings the app forward and moves your mouse briefly, then puts both back |
 | `set_value` | Writes an element's value directly; chooses an option of a drop-down list by its name |
 | `perform_action` | Performs an element's accessibility action |
@@ -146,7 +146,7 @@ Three kinds of steps move the keyboard focus, and all wait until you have paused
 - choosing from a native drop-down list with `set_value`, which opens the list for about 0.3 seconds and needs no argument.
 - the foreground fallback, `foreground:true`, for `click`, `type_text`, `press_key`, `scroll`, `drag` and `invoke_menu`.
 
-A drag or a long press from the background reaches what an app tracks itself: sliders, text selection, press-and-hold gestures. A system drag and drop (moving files in Finder, dragging selected text) and views that want real input mostly need the real pointer: when the result says nothing changed, the agent retries with `foreground:true`; UCU does not switch to it by itself, since it waits for you to pause and holds the screen for the moment. Both ends of a drag are in one window; dragging into another app is not supported. Which apps take what is in [docs/apps.md](apps.md) (in Chinese).
+A drag or a long press from the background reaches what an app tracks itself: sliders, text selection, press-and-hold gestures. A system drag and drop (moving files in Finder, dragging selected text) and views that want real input mostly need the real pointer: when the result says nothing changed, the agent retries with `foreground:true`; UCU does not switch to it by itself, since it waits for you to pause and holds the screen for the moment. Dragging into another window, another app or the desktop (`to_app`, `to_window`) always uses the real pointer: UCU waits for you to pause, checks the destination again before letting go, and stops when you take the mouse. Which apps take what is in [docs/apps.md](apps.md) (in Chinese).
 
 ### Several steps in one call
 
@@ -179,11 +179,9 @@ Starting at login on Mac: write a launch agent `~/Library/LaunchAgents/<bundle i
 
 The Mac version downloaded from the releases page checks for a new release once a day. A new one is downloaded in the background and kept only if it is UCU, signed with the same Developer ID and notarized by Apple. It is installed once no agent has worked for 30 minutes; a dot on the menu bar icon shows that one is ready, and **Update Now** in the menu bar panel installs it at once. UCU restarts on its own, keeps its permissions and settings, and connected agents carry on with their next call (an app allowed only for that session is asked about again). Builds from source do not check. UCU 0.1.0 cannot update itself: install a later release once by hand.
 
-On Windows, download and run the new installer from the releases page to update.
+The Windows version also checks once a day, but only tells you and never installs by itself. When there is a new release, a dot appears on the tray icon; click the update button in the tray panel or at the bottom of the UCU window, and UCU downloads the installer, checks it and runs it. Windows versions before 0.4.2 do not check: install a newer one once by hand from the releases page.
 
 ## Browser extension
-
-For Windows setup, see [Installing the extension on Windows](../README.md#on-windows). The commands below are for Mac.
 
 UCU comes with a Chrome extension so agents can read and operate web pages tab by tab, instead of treating all of Chrome as one window.
 
@@ -197,22 +195,9 @@ UCU comes with a Chrome extension so agents can read and operate web pages tab b
 - **Drags and long presses in pages:** `browser_drag` and `browser_click` with `hold` make pointer, mouse and drag-and-drop events in the page by default (`mode:"page"`), with the tab in the background. Pages that accept only real input (a native range, canvases, slider puzzles) ignore those: `mode:"window"` sends real events to Chrome's window from the background, showing the agent's tab for the moment and your tab again afterwards, without moving your pointer; `mode:"foreground"` uses the real pointer. In a tab that is not showing, Chrome runs the page's own timers at most once a second, so a long press there may need a second more.
 - **New tabs stay behind:** a link or page that opens a new tab when the agent clicks opens it in the background, in the agent's tab group, so the page you are looking at stays in front, even when the agent works in that very tab.
 
-Installing it, for now in Chrome's Developer mode:
+To install it, see [Installing the Chrome extension](../README.md#installing-the-chrome-extension) on the home page. Mac supports Google Chrome; Windows supports Chrome and Edge.
 
-1. Prepare the extension's files. This copies them into UCU's data folder, prints the folder's path and shows it in Finder:
-
-   ```bash
-   /Applications/UCU.app/Contents/MacOS/ucu extension
-   ```
-
-   If you have linked `ucu` into your terminal ([The command line](#the-command-line)), `ucu extension` does the same.
-2. In Chrome, open `chrome://extensions` and turn on **Developer mode** at the top right.
-3. Click **Load unpacked** and choose that folder, `~/Library/Application Support/com.infinite-explorations.UCU/chrome-extension`. In the file dialog, Cmd+Shift+G lets you paste the path.
-4. To check that it works, ask an agent to list your Chrome tabs. The first time the agent needs one of them, UCU asks you.
-
-- Nothing else needs configuring: each time UCU starts, it registers itself with Chrome as the extension's native messaging host.
-- When UCU is updated, it copies the new extension files into the same folder, and the extension normally reloads within half a minute. If the update notice persists, open the extensions page, enable Developer mode, switch UCU on and reload it.
-- Only Google Chrome is supported for now.
+When UCU is updated, it copies the new extension files into the same folder, and the extension normally reloads within half a minute. If the update notice persists, open the extensions page, enable Developer mode, switch UCU on and reload it.
 
 ## Known limitations
 

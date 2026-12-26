@@ -1,6 +1,6 @@
 # 项目说明
 
-给在这个仓库里工作的智能体看：发布的硬要求、出错怎样恢复、验收做到哪里、先读哪份文档。发布方式、更新方式、验收项目或文档有增减时更新本文。
+给在这个仓库里工作的智能体看：发布的硬要求、维护者已定下的做法、出错怎样恢复、验收做到哪里、先读哪份文档。这些有变化或文档有增减时更新本文。
 
 ## 发布的硬要求
 
@@ -10,6 +10,20 @@
 - 发出去的 Mac 版会在用户空闲时自动装上，所以更新功能本身坏掉最严重：修复版也会送不到。改了更新代码，先按 docs/updates.md 的“验证”用真实的签名公证包走一遍，再发布。
 - 包标识、签名团队和扩展公钥不能改：改了，用户已给的系统权限、设置和浏览器扩展会失效。
 - 仓库是公开的：不写个人信息、内部地址和本机路径。不要绕过推送前的检查（`scripts/check-public.sh`）。
+
+## 已定下的做法
+
+改动不能违反这些；要改，先问维护者。
+
+- 首页（两份 README）和官网要加或改文字，先给维护者看过再动。
+- Mac 的新功能先给维护者看过再合并，缺陷修复不用。
+- 原有的工具一个都不删：以前能做成的事，加了新做法之后也要能做成。
+- 授权对所有智能体一起生效，不按智能体分开；拒绝优先于允许。
+- 给智能体看的说明不写死板，说清目的和走不通时可换的办法；不为某个智能体自身的慢去改说明。只有授权、密码、难以挽回的步骤写成硬性，并由程序保证。
+- UCU 的窗口里不放其他智能体自身设置的开关。Mac 上不自动停用 Codex 自带的电脑操作（Windows 上会）。
+- 通知用户是接入方的事：UCU 只发出事件、接收回答。
+- 不做，也不再提：买代码签名证书；上架 Chrome 应用商店；处理只差编号的同类按钮会点错；在 WSL、干净的 Windows 11 和 Mac 微信上测试。
+- 测试时不运行任何程序的退出登录，不打开、不复制用户的登录凭证；不发出提示音，不留下按着的修饰键。
 
 ## 出错时怎样恢复
 
@@ -41,11 +55,11 @@
 | 改自动更新或 Windows 安装时的替换 | [docs/updates.md](docs/updates.md) |
 | 改 Windows 版、Windows 安装程序，或在 Windows 上测试 | [docs/windows.md](docs/windows.md) |
 | 改浏览器扩展、网页工具，或用真实智能体试网页 | [docs/web-tests.md](docs/web-tests.md) |
-| 改点击、输入、截图、前台处理等做法 | [docs/design.md](docs/design.md)：每项做法的来由，删改之前先查 |
+| 改点击、输入、截图、前台处理、光标、网页、小程序等做法 | [docs/design.md](docs/design.md)：每项做法的来由，删改之前先查 |
 | 改某个应用的使用说明 | [docs/apps.md](docs/apps.md) |
 | 改授权、确认、系统弹窗怎样告诉接入的程序 | [docs/requests.md](docs/requests.md) |
 | 改界面文字或增加语言 | [docs/localization.md](docs/localization.md) |
-| 改命令、工具、设置 | [docs/reference.md](docs/reference.md) 和 [docs/how-it-works.md](docs/how-it-works.md)，中英文两份一起改 |
+| 改命令、工具、设置 | [docs/reference.md](docs/reference.md)（用法和限制）和 [docs/how-it-works.md](docs/how-it-works.md)（架构和做法），中英文两份一起改 |
 | 找代码在哪里 | [DETAILS.md](DETAILS.md) |
 | 看没做完的事 | [TODO.md](TODO.md) |
 | 编译和测试 | [CONTRIBUTING.md](CONTRIBUTING.md)，中英文两份一起改 |

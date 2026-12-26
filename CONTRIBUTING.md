@@ -38,11 +38,11 @@ The end-to-end tests drive real apps of these kinds:
 - a SwiftUI test app, checking that text really reaches its data model;
 - web pages in Chrome for Testing, Electron and WebKit (a test app with an embedded WKWebView).
 
-Only the state the test apps record themselves and the events the pages report count as results. A watcher process meanwhile checks four things:
-- no test app was activated;
-- the keyboard focus did not move;
-- the input source did not change;
-- the real mouse did not move.
+Only the state the test apps record themselves and the events the pages report count as results. A watcher process meanwhile checks that the user is left alone:
+- no test app was activated, none of its windows rose above the user's, and no unexpected window popped up on the user's app;
+- the keyboard focus did not move and the input source did not change;
+- the real mouse did not move and the clipboard did not change;
+- the desktop being shown did not switch.
 
 The end-to-end tests use a daemon and settings of their own (`UCU_HOME`), so your approvals are untouched; the tests of approval, countdowns, handing steps to the user and pausing press the buttons on ucu's panels through accessibility.
 
