@@ -287,6 +287,7 @@ test/pages/                  虚构的网页（报名表、订单列表、嵌入
   fixtures/                  测试程序（AppKit、SwiftUI、WebKit、网页、Electron、文稿、悬停、弹框）、8 项零打扰监视进程、点击面板按钮和按 Esc 的辅助程序；window.swift 是它们共用的建窗口代码
   setup.sh                   下载 Chrome for Testing 和 Electron 到 .cache
 test/windows/front.ps1       Windows 实测用：输出前台窗口、鼠标位置、剪贴板序号、按着的修饰键和空闲秒数，测试前后各记一次
+test/windows/waitfor.sh      Windows 实测用：等到完成标记出现就继续，程序中途退出、写明失败或到上限时用不同的退出码说明
 test/windows/fgwatch.ps1     Windows 实测用：每 2 毫秒监测前台切换、鼠标偏移、剪贴板序号、Z 序抬起与前台应用意外弹窗（不记标题）
 test/windows/sandbox/        Windows Sandbox 无人值守隔离跑测脚本（生成 .wsb 配置、沙盒内启哨兵跑全部测试并汇总输出）
 test/windows/credprobe.ps1   Windows 实测用：打开系统的凭据框（内容虚构），查别的程序能看到什么、能不能填密码框和按取消，最后自己关掉；带 -Wait 时不动它，等接入方代答后打印收到的内容；会到前台，用户离开时才跑

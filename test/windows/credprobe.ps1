@@ -93,12 +93,16 @@ while ($dialog -eq [IntPtr]::Zero -and (Get-Date) -lt $until) {
       $true }, [IntPtr]::Zero)
 }
 if ($dialog -eq [IntPtr]::Zero) { "no credential window appeared (result $([Cred]::Result))"; exit 1 }
-Start-Sleep -Seconds 1
 $cls = New-Object Text.StringBuilder 128; [void][Cred]::GetClassName($dialog, $cls, 128)
 [uint32]$id = 0; [void][Cred]::GetWindowThreadProcessId($dialog, [ref]$id)
 "window $dialog class '$cls' process $((Get-Process -Id $id).ProcessName) ($id) integrity $([Cred]::Integrity($id)); ours $([Cred]::Integrity($PID)); in front: $([Cred]::GetForegroundWindow() -eq $dialog)"
 
 $root = [Windows.Automation.AutomationElement]::FromHandle($dialog)
+# The window comes before what is in it.
+$isPassword = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::IsPasswordProperty, $true)
+for ($end = (Get-Date).AddSeconds(3); -not $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $isPassword); Start-Sleep -Milliseconds 100) {
+  if ((Get-Date) -ge $end) { "no password box within 3 s"; break }
+}
 $password = $null; $cancel = $null
 foreach ($e in $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)) {
   $c = $e.Current
@@ -118,5 +122,6 @@ if ($password) {
 if ($cancel) {
   try { $cancel.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); "cancel: invoked" } catch { "cancel: refused: $($_.Exception.Message)" }
 } else { "no cancel button found: close the prompt by hand" }
-Start-Sleep -Seconds 1
+for ($end = (Get-Date).AddSeconds(3); [Cred]::Result -eq -1 -and (Get-Date) -lt $end; Start-Sleep -Milliseconds 100) {}
+if ([Cred]::Result -eq -1) { "the prompt is still open after 3 s"; exit 1 }
 "result $([Cred]::Result) (1223 is cancelled)"

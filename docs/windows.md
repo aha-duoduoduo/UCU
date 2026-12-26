@@ -344,6 +344,15 @@ MyGo（纯 Go）：托盘图标和托盘弹出面板对应菜单栏图标和弹�
 - 一次跑完：`make windows-tests-all` 在 `bin/windows-all` 放好三个测试程序（`操作.exe` 是 engine，`系统.exe` 是 platform，`记录.exe` 是 journal）和脚本 `全部测试.ps1`。脚本逐项运行，没通过的再跑一遍，屏幕上只有每项的结果，完整输出写进 `%TEMP%\ucu-tests`；`-VSCode`、`-Sublime`、`-Godot` 指明程序在哪里，没给就跳过；`-Only 名字` 只跑一部分。同一个文件夹里的 `sandbox\run-sandbox.ps1` 在 Windows 沙盒里无人值守地跑同一套测试，并检查有没有打扰用户（要先启用 Windows 沙盒）。
 - 要另外的程序才能跑的测试，用环境变量指明程序在哪里，没有指明又没有安装就跳过：`TestCodeEditorInBackground` 用 `UCU_TEST_VSCODE`，`TestSublimeTextInBackground` 用 `UCU_TEST_SUBLIME`（用安全模式，先处理开头的提示窗口），`TestGodotInBackground` 用 `UCU_TEST_GODOT`（名字里不带 console 的那个；打开 `internal/engine/testdata/godot` 的小项目，输入框里有什么由它写进文件）。
 - 测试用临时的 `UCU_HOME`，里面的 `config.json` 写 `{"allow":["*"]}`，不弹授权；用完先 `ucu.exe stop` 再删目录。结束进程只按进程号。托盘图标、暂停快捷键只在不设 `UCU_HOME` 的服务上测（默认目录 `%USERPROFILE%\.ucu`。请用单独的 Windows 测试账户，测完清理该账户的测试数据和登记）。同时运行着两个服务时，每个都响应暂停快捷键，测快捷键前先停掉临时目录的那个。
+- 等一件事做完，用 `test/windows/waitfor.sh`，不要猜一个秒数固定停着。它在 WSL 里运行，每秒看一次（`-i` 可改，最短 0.5 秒），看到完成标记就往下走，原来想停的秒数用 `-t` 当上限：
+  - 后台跑的测试：`bash x.sh > x.log 2>&1 & bash waitfor.sh -t 600 -f x.log -m '【完】' -x '^(FAIL|panic)' -p $!`。让脚本最后一行写出标记；`-x` 是写明失败的那一行，可以不给。
+  - Windows 里的程序：`-w` 给 Windows 的进程号（`Start-Process -PassThru` 的 `Id`）。在 WSL 里结束它的进程，Windows 里的程序不会跟着关，要用 `taskkill.exe /PID`。
+  - 没有日志可看的，用 `-c` 给一条做完才成功的命令，例如 `-c 'test -s out.json'`。
+  - 只有退出码 0 是做完了：3 是程序没写标记就退出，4 是到了上限，5 是写明失败。后面接着做的事用 `&&` 连，不要用 `;`。
+  - 标记必须是这一次写的：开始前删掉旧日志，或者每次换一个文件名。旧程序还开着时日志删不掉，会把上一次的标记当成这一次的（2026-12-26 实测遇到）。
+  - 标记要选最后才出现的：文件刚建好、窗口刚出现，不等于装完或能操作了。
+  - 一条远程命令最长 10 分钟。更久的分几次等，每次重新运行这个工具，不要重新开始那个测试。
+- 这些固定停顿不换：用来看“这几秒里没有发生什么”的，例如动作之后看有没有抢前台、字有没有重复输入、窗口有没有再弹出来。它们等的是时间本身，提前结束就漏掉后面才发生的事。
 - 前后台的核对：每一步前后各跑一次 `test/windows/front.ps1`，对比前台窗口、鼠标位置、按着的修饰键是否变了。查应用会不会自己跑到前台，另开一个终端跑 `test/windows/fgwatch.ps1`，它每 2 毫秒查一次前台，记下每一次切换的毫秒时间，几十毫秒的切换也能记到（系统的前台事件会晚到、顺序颠倒，所以不用事件）；同时记下真实鼠标被移动、剪贴板变化、别的窗口升到用户窗口之上和意外弹窗。服务带环境变量 `UCU_DEBUG=1` 启动时，日志里同样按毫秒记下临时禁用的调用、放回前台和设焦点失败，可以和它对照。动真实鼠标键盘之前先看一眼有没有人在操作；跑完还原前台窗口和鼠标位置，不留下按着的键。
 - 测试对象：经典窗口用 `test/windows/fixture`（`make windows-test` 编出 `fixture.exe`），结果以它写的 `%TEMP%\ucu-fixture.jsonl` 为准（改名的副本按自己的名字另写一份）；新式界面用系统计算器。Windows 11 记事本的多标签页测试使用新建的标签页。光标用 `test/windows/region.ps1 -Process fixture` 截测试窗口所在的屏幕区域来看（中文标题从 WSL 传过去会乱码，按进程名找）。
 - 辅助程序（`make windows-test` 编出，脚本在 `test/windows`）：
