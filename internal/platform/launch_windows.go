@@ -300,10 +300,10 @@ func findApp(target string) (AppInfo, command, bool) {
 		if err != nil {
 			continue
 		}
-		path, _, err := k.GetStringValue("")
+		path, valType, err := k.GetStringValue("")
 		k.Close()
 		if err == nil && path != "" {
-			return program(strings.Trim(path, `"`))
+			return program(expandAppPath(path, valType))
 		}
 	}
 	if path, err := exec.LookPath(exe); err == nil {
@@ -315,6 +315,16 @@ func findApp(target string) (AppInfo, command, bool) {
 		return a.info(), command{file: a.open()}, true
 	}
 	return AppInfo{}, command{}, false
+}
+
+func expandAppPath(path string, valType uint32) string {
+	path = strings.Trim(path, `"`)
+	if valType == registry.EXPAND_SZ {
+		if expanded, err := registry.ExpandString(path); err == nil && expanded != "" {
+			path = strings.Trim(expanded, `"`)
+		}
+	}
+	return path
 }
 
 // runningApp is the running app with this pid, name or program file name.
