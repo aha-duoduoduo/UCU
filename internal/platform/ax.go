@@ -78,8 +78,12 @@ func DesktopElementOwner(id int) int {
 }
 
 // DesktopHit returns a concrete desktop item (Dock icon, menu bar item, or Finder desktop icon)
-// at a global point, or nil on bare desktop background or inside an ordinary app window.
+// at a global point, or nil on bare desktop background or inside an ordinary app window. The
+// system's hit test asks the app under the point, which a quiet app must not be.
 func DesktopHit(x, y float64) *Node {
+	if Quiet(WindowOwnerAt(x, y)) {
+		return nil
+	}
 	n, err := nodeResult(C.ucu_desktop_hit(C.double(x), C.double(y)), nil, "")
 	if err != nil {
 		return nil

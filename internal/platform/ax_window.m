@@ -420,6 +420,7 @@ int ucu_belongs_to(int pid, uint32_t wid, uint32_t other) {
     for (uint32_t at = other; at; at = ucu_parent_window(at))
         if (at == wid) return 1;
     if (ucu_hosted_window(pid, other, NULL) == wid || ucu_hosted_window(pid, wid, NULL) == other) return 1;
+    if (ucu_ax_quiet(pid)) return !ucu_normal_window(other); // the window server's word is all there is
     @synchronized(ucu_ax_lock(pid)) {
         AXUIElementRef app = AXUIElementCreateApplication(pid);
         AXUIElementSetMessagingTimeout(app, 1.0);
