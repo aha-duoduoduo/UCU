@@ -118,7 +118,12 @@ cleanup() {
 		diskutil eject "$DEV" >/dev/null 2>&1 || hdiutil detach "$DEV" -force >/dev/null 2>&1 || true
 	fi
 	tart delete "$CLONE" >/dev/null 2>&1 || true
-	rm -rf "$BUNDLE" "$MNT" "/tmp/$CLONE.vm.log"
+	rm -rf "$BUNDLE" "/tmp/$CLONE.vm.log"
+	if [ "$(stat -f %d "$MNT")" = "$(stat -f %d "$(dirname "$MNT")")" ]; then
+		rm -rf "$MNT"
+	else
+		echo "vm-e2e-macos: $MNT is still mounted, so it is left; unmount it and remove it" >&2
+	fi
 }
 trap cleanup EXIT INT TERM
 
@@ -273,9 +278,11 @@ ssh_guest() {
 			spawn ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 -o PreferredAuthentications=password,keyboard-interactive $env(GUEST_TARGET) $env(GUEST_CMD)
 			expect {
 				-re "(?i)password:" { send -- "$env(GUEST_PASS_ENV)\r"; exp_continue }
+				timeout { exec kill [exp_pid]; puts stderr "vm-e2e-macos: no end after $timeout s"; exit 124 }
 				eof
 			}
-			catch wait result
+			set result [wait]
+			if {[llength $result] > 4} { puts stderr "vm-e2e-macos: ssh ended by a signal: $result"; exit 1 }
 			exit [lindex $result 3]
 		'
 	else

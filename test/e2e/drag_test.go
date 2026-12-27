@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -258,7 +259,7 @@ if args[1] == "save" {
 	if out, err := exec.Command(backupBin, "save", backupFile).CombinedOutput(); err != nil {
 		t.Fatalf("save clipboard: %v\n%s", err, out)
 	}
-	t.Cleanup(func() { _ = exec.Command(backupBin, "restore", backupFile).Run() })
+	atEnd(t, func() { _ = exec.Command(backupBin, "restore", backupFile).Run() })
 
 	sample := filepath.Join(t.TempDir(), "ucu-paste-sample.txt")
 	if err := os.WriteFile(sample, []byte("hello from clipboard\n"), 0o600); err != nil {
@@ -266,13 +267,27 @@ if args[1] == "save" {
 	}
 
 	statePath, pid, _ := launchDrop(t, originX+500, originY)
-	since := time.Now()
 	app := strconv.Itoa(pid)
 
+	set := time.Now()
 	script := fmt.Sprintf(`set the clipboard to (POSIX file %q)`, sample)
 	if out, err := exec.Command("osascript", "-e", script).CombinedOutput(); err != nil {
 		t.Fatalf("osascript set clipboard: %v\n%s", err, out)
 	}
+	eventually(t, "the watcher to see the clipboard this test set", func() bool {
+		b, _ := os.ReadFile(watchLog)
+		for _, line := range strings.Split(string(b), "\n") {
+			var ev struct {
+				Ev string
+				T  float64
+			}
+			if json.Unmarshal([]byte(line), &ev) == nil && ev.Ev == "clipboard" && ev.T >= float64(set.UnixNano())/1e9 {
+				return true
+			}
+		}
+		return false
+	})
+	since := time.Now()
 	out := call(t, "press_key", map[string]any{"app": app, "key": "cmd+v", "screenshot": false})
 	eventually(t, "file URL pasted in background", func() bool {
 		files, _ := readJSON(statePath)["pastedFiles"].([]any)
