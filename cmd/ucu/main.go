@@ -78,8 +78,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, "ucu:", err)
 			os.Exit(1)
 		}
-		fmt.Println(loadSteps(dir)) // read by the user, not by an agent
-		reveal(dir)                 // the folder the user drags onto the extensions page; a file in it opens as a page
+		fmt.Println(loadSteps(dir))    // read by the user, not by an agent
+		_ = platform.ShowInFolder(dir) // the folder the user drags onto the extensions page; a file in it opens as a page
 	case "mcp":
 		exitOn(mcp.Serve(os.Stdin, os.Stdout))
 	case "daemon":

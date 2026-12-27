@@ -197,8 +197,7 @@ func (d *daemon) openExtensionSettings(ctx context.Context, target extensionTarg
 	if !showFolder || ctx.Err() != nil {
 		return pageErr
 	}
-	_, _, folderErr := platform.LaunchApp(folder)
-	return errors.Join(pageErr, folderErr)
+	return errors.Join(pageErr, platform.ShowInFolder(folder))
 }
 
 func prepareBrowserExtension() (string, error) {

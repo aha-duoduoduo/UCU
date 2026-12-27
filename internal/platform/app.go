@@ -10,7 +10,9 @@ import "C"
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -236,6 +238,14 @@ func BarHasKeys(pid int, wid uint32) bool {
 	}
 	at := AXFocused(pid, wid)
 	return at != nil && at.TextInput && !at.Web
+}
+
+// ShowInFolder shows a file or folder, selected, in Finder.
+func ShowInFolder(path string) error {
+	if out, err := exec.Command("/usr/bin/open", "-R", path).CombinedOutput(); err != nil {
+		return fmt.Errorf("Finder could not show %s: %w: %s", path, err, out)
+	}
+	return nil
 }
 
 // LaunchApp starts an app by name, bundle id or path without activating it. The window it

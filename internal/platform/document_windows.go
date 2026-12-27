@@ -132,19 +132,23 @@ var (
 // that runs the taskbar: each explorer.exe /select left a process of 80 MB behind after its
 // window was closed (2026-12-12). The window stays behind the one in front, unless the user
 // just pressed Return, as someone does who types the command themselves (keepBehind).
-func ShowInFolder(path string) {
+func ShowInFolder(path string) (err error) {
 	folder := func(h hwnd) bool { return h.class() == "CabinetWClass" }
 	behind := keepBehind(settledForeground(), folder)
 	defer behind.end()
 	inApartment(func() {
 		item, _, _ := procILCreateFromPathW.Call(uintptr(unsafe.Pointer(utf16Ptr(path))))
 		if item == 0 {
+			err = fmt.Errorf("no such folder: %s", path)
 			return
 		}
 		defer procILFree.Call(item)
-		procSHOpenFolderAndSelectItems.Call(item, 0, 0, 0)
+		if hr, _, _ := procSHOpenFolderAndSelectItems.Call(item, 0, 0, 0); int32(hr) < 0 {
+			err = fmt.Errorf("File Explorer could not show %s: %#x", path, uint32(hr))
+		}
 	})
 	time.Sleep(1500 * time.Millisecond) // it comes forward twice in the first 0.8 s
+	return err
 }
 
 // shellDisplayName is a file's or folder's name as Explorer shows it: 文档 for Documents on

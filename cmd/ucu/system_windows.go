@@ -48,9 +48,6 @@ func setup() error {
 	return nil
 }
 
-// reveal shows a file or folder, selected, in File Explorer.
-func reveal(path string) { platform.ShowInFolder(path) }
-
 // loadSteps tells the user how to load the extension from dir.
 func loadSteps(dir string) string {
 	return l10n.F("The extension’s files are in %s\n1. In Chrome or Edge, open chrome://extensions or edge://extensions and turn on Developer mode: in Chrome at the top right, in Edge on the left, or in a narrow Edge window behind the menu button at the top left.\n2. From the window that just opened, drag the folder that is selected onto that page: the folder itself, not a file in it.\nIf the browser shows the folder as a web page instead, turn on Developer mode, reload the extensions page and drag again. Or click Load unpacked, paste the path above into the Folder box at the bottom and click Select Folder.", dir)

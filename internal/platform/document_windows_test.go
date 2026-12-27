@@ -124,7 +124,9 @@ func TestShowInFolderLeavesNoProcess(t *testing.T) {
 	}
 	front, ran := foregroundWindow(), len(processesOf("explorer.exe"))
 	for range 2 {
-		ShowInFolder(folder)
+		if err := ShowInFolder(folder); err != nil {
+			t.Fatal(err)
+		}
 		var shown hwnd
 		for end := time.Now().Add(10 * time.Second); shown == 0 && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 			for _, h := range enumWindows() {

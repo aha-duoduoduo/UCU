@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"os/exec"
 
 	"ucu/internal/daemon"
 	"ucu/internal/fileutil"
@@ -54,9 +53,6 @@ func setup() error {
 	fmt.Println("macOS asks for each missing permission; grant them, then run ucu doctor.")
 	return nil
 }
-
-// reveal shows a file or folder, selected, in Finder.
-func reveal(path string) { _ = exec.Command("/usr/bin/open", "-R", path).Run() }
 
 // loadSteps tells the user how to load the extension from dir.
 func loadSteps(dir string) string {
