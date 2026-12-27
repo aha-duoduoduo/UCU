@@ -781,7 +781,7 @@ func (e *Engine) runCrossDrag(
 			return true
 		}
 		px, py := crossMouseLoc()
-		return track.offPath(px, py, i)
+		return track.offPath(px, py, i) && !track.catchesUp(i)
 	}
 
 	cancelProgrammatic := func(cause error, i int) error {
@@ -885,8 +885,8 @@ func (e *Engine) runCrossDrag(
 // lag behind posted synthetic drag events during active motion. Measured on macOS 27.2
 // (2026-12-18) when Finder starts a file drag preview: readout lagged 20 ms (2 steps at
 // 10 ms/step = ~49 pt on a 600 pt straight drag) while staying exactly on the posted path.
-// 60 ms covers realistic compositor lag while still stopping promptly if the user holds
-// the mouse still, and monotonic arc-length tracking still catches any backward pull
+// 60 ms covers that while still stopping promptly if the user holds the mouse still (a
+// longer lag is told from the user by catchesUp), and monotonic arc-length tracking still catches any backward pull
 // inside the lag window on the very step it happens.
 const dragReadoutLag = 0.06
 
@@ -946,6 +946,24 @@ func projectOnSegment(px, py, ax, ay, bx, by float64) (dist, along float64) {
 		t = 1
 	}
 	return math.Hypot(px-(ax+t*dx), py-(ay+t*dy)), t * math.Sqrt(l2)
+}
+
+// catchesUp reports whether a pointer read off the path comes to where the last event put
+// it while nothing more is sent, so it was the readout that lagged and not the user, whose
+// pull would hold. Measured on macOS 27.3 (2026-12-27): as an app starts a drag the readout
+// stayed at the start for 65-105 ms in up to half of the drags, then caught up within 6 ms.
+func (t *dragPathTracker) catchesUp(i int) bool {
+	if i < 1 || len(t.pts) == 0 {
+		return false
+	}
+	k := min(i, len(t.pts)) - 1
+	for deadline := time.Now().Add(100 * time.Millisecond); time.Now().Before(deadline); time.Sleep(3 * time.Millisecond) {
+		if x, y := crossMouseLoc(); math.Hypot(x-t.pts[k].X, y-t.pts[k].Y) < 8 {
+			t.maxProg = t.cumLen[k]
+			return true
+		}
+	}
+	return false
 }
 
 // offPath reports whether the real pointer (px, py) has left UCU's recent drag trajectory

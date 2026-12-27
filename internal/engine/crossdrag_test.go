@@ -1837,6 +1837,50 @@ func TestCrossDragPointerLagAndLateralTakeover(t *testing.T) {
 		}
 	})
 
+	// Seen on macOS 27.3 in up to half of the drags between two apps: the readout stays at the
+	// start for 65-105 ms after the press, then is where the last event put it within 6 ms.
+	t.Run("readout stuck at the start past the lag window, then caught up, completes", func(t *testing.T) {
+		mx, my, escapes, warps, restores := setup(t)
+		reads, waited := 0, false
+		arrives := platform.PathPoint{}
+		crossMouseLoc = func() (float64, float64) {
+			if waited {
+				if reads++; reads > 2 {
+					*mx, *my = arrives.X, arrives.Y
+				}
+			}
+			return *mx, *my
+		}
+		completed := false
+		crossHIDPress = func(pts []platform.PathPoint, _ float64, _ int, _ uint64, before func(int) error) error {
+			for i := range pts {
+				if waited = i > 1; waited {
+					reads, arrives = 0, pts[i-1]
+					*mx, *my = pts[0].X, pts[0].Y
+				}
+				if err := before(i); err != nil {
+					return platform.UnwrapRetreat(err)
+				}
+			}
+			waited = false
+			*mx, *my = pts[len(pts)-1].X, pts[len(pts)-1].Y
+			if err := before(len(pts)); err != nil {
+				return platform.UnwrapRetreat(err)
+			}
+			completed = true
+			return nil
+		}
+		e := New(nil)
+		e.cursor = false
+		var outPress press
+		if err := e.runCrossDrag("s1", src, dst, crossDragGuards{}, 100, 100, 660, 100, pathOpts{dropPause: 0.25}, 0, func() error { return nil }, &outPress); err != nil || !completed {
+			t.Fatalf("a readout that catches up falsely aborted: completed=%v err=%v", completed, err)
+		}
+		if escapes.Load() != 0 || warps.Load() != 1 || restores.Load() != 1 {
+			t.Fatalf("escapes=%d warps=%d restores=%d, want 0/1/1", escapes.Load(), warps.Load(), restores.Load())
+		}
+	})
+
 	t.Run("user pulls pointer backward along path within lag window stops immediately", func(t *testing.T) {
 		mx, my, escapes, warps, restores := setup(t)
 		var retreated bool
