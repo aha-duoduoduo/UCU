@@ -10,7 +10,7 @@ import (
 	"ucu/internal/browser"
 )
 
-// Reading a tab's page: the extension's snapshot (page.js) and how it reads for the agent.
+// Reading a tab's page: the extension's snapshot (frames.js, collect.js) and how it reads for the agent.
 
 const (
 	webChars    = 12000

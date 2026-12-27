@@ -113,7 +113,7 @@ type Frame struct {
 	URLs       []string `json:"urls"`
 }
 
-// Page is a tab's page as text (snapshotPage in page.js).
+// Page is a tab's page as text (readDocuments in frames.js).
 type Page struct {
 	URL   string `json:"url"`
 	Title string `json:"title"`

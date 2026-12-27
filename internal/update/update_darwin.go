@@ -147,7 +147,7 @@ func (u *Updater) failed() string {
 }
 
 // Check asks the feed for the latest release and downloads it when it is newer than this
-// build and than what is already waiting. A download that fails a check is deleted, and
+// build, unless it is the one already waiting or one that failed to install. A download that fails a check is deleted, and
 // the error says which check.
 func (u *Updater) Check(ctx context.Context) error {
 	if !u.opMu.TryLock() {

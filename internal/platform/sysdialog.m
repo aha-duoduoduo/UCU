@@ -12,7 +12,7 @@
 // on a busy Mac that says nothing about what it has. One element that fails at once does so
 // for good, and is read as having nothing.
 static id ucu_sd_attr(AXUIElementRef e, CFStringRef name, BOOL *unread) {
-    if (*unread) return nil; // each further question could wait 6 s more
+    if (*unread) return nil; // each further question could wait kUCUAXTimeout more
     CFTypeRef v = NULL;
     CFTimeInterval asked = CACurrentMediaTime();
     AXError err = AXUIElementCopyAttributeValue(e, name, &v);

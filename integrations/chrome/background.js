@@ -312,13 +312,13 @@ async function watchingDialogs(args, act) {
   return { dialogs: ended.flatMap((one) => one?.seen ?? []), later: Math.max(0, ...ended.map((one) => Number(one?.later) || 0)) };
 }
 
+/** How long a click waits for a veil over its element to go (requireReachable), in ms. */
+const VEIL_WAIT = 2500;
+
 /**
  * Refuses a press that something on the page keeps from the element (coverOf in page.js), and
  * returns where in the element to press. real is for input that goes to whatever is there.
  */
-/** How long a click waits for a veil over its element to go (requireReachable), in ms. */
-const VEIL_WAIT = 2500;
-
 async function requireReachable(args, real = false, iframesOnly = false) {
   const middle = { x: 0.5, y: 0.5 };
   if (args.force && !iframesOnly) return middle;
