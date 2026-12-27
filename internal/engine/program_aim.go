@@ -569,8 +569,10 @@ func (p *program) rested(snap *platform.Snapshot, read func() (*platform.Snapsho
 // choose picks the elements that fit. With one (or any number, for all) why is "";
 // otherwise it says what is wrong, in words the agent can correct its program by.
 func choose(nodes []platform.Node, a lookArgs) (found []platform.Node, why string) {
+	// An nth counts the same elements whether one is looked for or its existence is asked.
+	every := a.All && (a.Aim == nil || a.Aim.Nth == nil)
 	for _, n := range nodes {
-		if (a.Aim.fits(n) || a.Aim.fitsRow(n, a.cells[n.ID])) && (a.All || n.W > 0 && n.H > 0 || n.Menu) {
+		if (a.Aim.fits(n) || a.Aim.fitsRow(n, a.cells[n.ID])) && (every || n.W > 0 && n.H > 0 || n.Menu) {
 			found = append(found, n)
 		}
 	}
@@ -584,14 +586,7 @@ func choose(nodes []platform.Node, a lookArgs) (found []platform.Node, why strin
 		as.native = false
 		found = nil
 	}
-	if a.All {
-		if a.Aim != nil && a.Aim.Nth != nil {
-			i := *a.Aim.Nth
-			if i < 0 || i >= len(found) {
-				return nil, ""
-			}
-			return found[i : i+1], ""
-		}
+	if every {
 		return found, ""
 	}
 	if a.rows != nil && a.Want != "write" && a.Want != "check" && a.Want != "choose" {
@@ -611,6 +606,8 @@ func choose(nodes []platform.Node, a lookArgs) (found []platform.Node, why strin
 	if a.Aim != nil && a.Aim.Nth != nil {
 		if i := *a.Aim.Nth; i >= 0 && i < len(found) {
 			found = found[i : i+1]
+		} else if a.All {
+			return nil, ""
 		} else {
 			return nil, outOfRange(a.Aim, len(found))
 		}

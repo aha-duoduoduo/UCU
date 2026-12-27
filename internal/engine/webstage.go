@@ -243,7 +243,7 @@ func (e *Engine) webShot(session string, at browser.At, tab browser.TabNow) ([]b
 				return nil, err
 			}
 		} else {
-			win = browserWindow(e.Browser.PIDOf(at.TabID), tab.Window).win
+			win = tabWindow(at.TabID, e.Browser.PIDOf(at.TabID), tab.Window).win
 		}
 		if win.ID != 0 {
 			platform.DrawPages(win.ID)

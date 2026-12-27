@@ -442,6 +442,17 @@ func setSingleLineByEdit(t target, n *platform.Node, value string) singleLineRes
 		mutated = true
 	}
 
+	unconfirmed := func(why string, a ...any) singleLineResult {
+		return singleLineResult{status: editUncertain, note: fmt.Sprintf(" Typed into %s, %s; commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0), fmt.Sprintf(why, a...))}
+	}
+	// focus is whether the field is known to have the focus, and to have lost it.
+	focus := func(now *platform.Node) (on, off bool) {
+		focused, known := docElementFocused(t.app.PID, t.win.ID, n.ID)
+		where, _ := f.look(now)
+		on = known && focused || where == intoField
+		return on, !on && (known || where == elsewhere)
+	}
+
 	// Verify the field accepted the edit before ending editing. Once mutated, a mismatch
 	// (such as an auto-formatted field) reports editUncertain instead of falling back to a
 	// second whole-field AXSetValue overwrite.
@@ -483,10 +494,7 @@ func setSingleLineByEdit(t target, n *platform.Node, value string) singleLineRes
 	}
 
 	if gerr := guardDocEditKey(t, n); gerr != nil {
-		return singleLineResult{
-			status: editUncertain,
-			note:   fmt.Sprintf(" Typed into %s, then stopped before ending editing (%v); commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0), gerr),
-		}
+		return unconfirmed("then stopped before ending editing (%v)", gerr)
 	}
 
 	// End editing cleanly without pressing Return (which could activate a default button).
@@ -497,32 +505,20 @@ func setSingleLineByEdit(t target, n *platform.Node, value string) singleLineRes
 	if !docUnfocus(t.app.PID, t.win.ID, n.ID) {
 		now, err := seeNode(t, n.ID)
 		if err != nil {
-			return singleLineResult{
-				status: editUncertain,
-				note:   fmt.Sprintf(" Typed into %s, but could not check its focus to end editing; commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0)),
-			}
+			return unconfirmed("but could not check its focus to end editing")
 		}
-		elFocused, elKnown := docElementFocused(t.app.PID, t.win.ID, n.ID)
-		where, _ := f.look(now)
-		isFocused := (elKnown && elFocused) || where == intoField
-		isUnfocused := (elKnown && !elFocused && where != intoField) || (where == elsewhere && (!elKnown || !elFocused))
+		on, off := focus(now)
 		switch {
-		case isFocused:
+		case on:
 			to, kerr := t.keyRoute(platform.KeyTab, false)
 			if kerr != nil {
-				return singleLineResult{
-					status: editUncertain,
-					note:   fmt.Sprintf(" Typed into %s, but could not send Tab to end editing (%v); commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0), kerr),
-				}
+				return unconfirmed("but could not send Tab to end editing (%v)", kerr)
 			}
 			pressCombo(to, KeyCombo{Code: platform.KeyTab})
-		case isUnfocused:
+		case off:
 			// Already confirmed unfocused; verify final value below.
 		default:
-			return singleLineResult{
-				status: editUncertain,
-				note:   fmt.Sprintf(" Typed into %s, but could not determine its focus state to end editing; commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0)),
-			}
+			return unconfirmed("but could not determine its focus state to end editing")
 		}
 	}
 
@@ -534,10 +530,7 @@ func setSingleLineByEdit(t target, n *platform.Node, value string) singleLineRes
 		now, err := seeNode(t, n.ID)
 		if err == nil {
 			endReadable = true
-			elFocused, elKnown := docElementFocused(t.app.PID, t.win.ID, n.ID)
-			where, _ := f.look(now)
-			stillFocused = (elKnown && elFocused) || where == intoField
-			confirmedUnfocused = (elKnown && !elFocused && where != intoField) || (where == elsewhere && (!elKnown || !elFocused))
+			stillFocused, confirmedUnfocused = focus(now)
 			v, ok := now.Value.(string)
 			finalVal, hasFinal = v, ok
 			if confirmedUnfocused && hasFinal && tookValue(*n, finalVal, value) {
@@ -553,20 +546,11 @@ func setSingleLineByEdit(t target, n *platform.Node, value string) singleLineRes
 
 	switch {
 	case !endReadable:
-		return singleLineResult{
-			status: editUncertain,
-			note:   fmt.Sprintf(" Typed into %s, but could not verify that editing ended; commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0)),
-		}
+		return unconfirmed("but could not verify that editing ended")
 	case stillFocused:
-		return singleLineResult{
-			status: editUncertain,
-			note:   fmt.Sprintf(" Typed into %s, but the field remained focused and did not finish editing; commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0)),
-		}
+		return unconfirmed("but the field remained focused and did not finish editing")
 	case !confirmedUnfocused:
-		return singleLineResult{
-			status: editUncertain,
-			note:   fmt.Sprintf(" Typed into %s, but could not confirm that it lost focus after ending editing; commit was not confirmed and it was not overwritten again.", describe(n, t, 0, 0)),
-		}
+		return unconfirmed("but could not confirm that it lost focus after ending editing")
 	case hasFinal:
 		return singleLineResult{
 			status: editUncertain,
