@@ -76,6 +76,7 @@ const (
 	propRangeMin          = 30049
 	propRangeMax          = 30050
 	propExpandState       = 30070
+	propWindowIsModal     = 30077
 	propIsSelected        = 30079
 	propToggleState       = 30086
 	propAriaProperties    = 30102
@@ -226,6 +227,31 @@ func currentText(el *comObject, id int) string {
 	v := currentProp(el, id)
 	defer v.clear()
 	return v.str()
+}
+
+// windowIsModal queries UI Automation's Window.IsModal property for a dialog window.
+// Callers must query while the owner window is enabled so Win32's default HWND proxy
+// does not report a modeless dialog as modal merely because UCU disabled its owner.
+// ok is false when UI Automation fails or times out reading the dialog.
+func windowIsModal(h hwnd) (modal, ok bool) {
+	c, err := automation()
+	if err != nil {
+		return false, false
+	}
+	el, err := c.fromWindow(h)
+	if err != nil {
+		if errors.Is(err, ErrQuiet) {
+			return false, true
+		}
+		return false, false
+	}
+	defer el.release()
+	var v variant
+	if hr := el.call(elGetCurrentPropertyValue, uintptr(propWindowIsModal), uintptr(unsafe.Pointer(&v))); failed(hr) {
+		return false, false
+	}
+	defer v.clear()
+	return v.boolean(), true
 }
 
 func pattern(el *comObject, id int) *comObject {
