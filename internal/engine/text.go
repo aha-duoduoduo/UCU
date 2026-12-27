@@ -404,7 +404,7 @@ func writePlainLines(f textField, t target, n *platform.Node, text string) (how 
 				return "", false, fmt.Errorf("%w; Return was not pressed after line %d, and nothing after it was typed", err, i)
 			}
 			if err := f.enter(); err != nil {
-				return "", false, err
+				return "", false, fmt.Errorf("%w; Return was not pressed after line %d, and nothing after it was typed", err, i)
 			}
 		}
 		if line == "" {
@@ -491,6 +491,9 @@ func writePlainLines(f textField, t target, n *platform.Node, text string) (how 
 			return "", false, fmt.Errorf("%v; %d of %d lines were typed, the rest was not", err, i, len(lines))
 		}
 		if err := f.ready(); err != nil {
+			if i > 0 {
+				return "", false, fmt.Errorf("%w; %s", err, typedUpTo(i, len(lines)))
+			}
 			return "", false, fmt.Errorf("%w; the text was not typed", err)
 		}
 		if err := f.keys(line); err != nil {
@@ -510,12 +513,21 @@ func writePlainLines(f textField, t target, n *platform.Node, text string) (how 
 			if !known {
 				return method, false, nil
 			}
+			if i > 0 {
+				return "", false, fmt.Errorf("this field stopped taking the text in the background; %s", typedUpTo(i, len(lines)))
+			}
 			return "", false, fmt.Errorf("this field did not take the text in the background; retry with foreground=true (it pastes the text)")
 		default:
 			method += rewritten
 		}
 	}
 	return method, shown, nil
+}
+
+// typedUpTo is for lines that went in before one that did not. A chat may have sent them, so
+// the whole text again would send them twice.
+func typedUpTo(done, lines int) string {
+	return fmt.Sprintf("%d of %d lines were typed, each followed by Return, and the rest was not. Read what is there, then type only the lines that are missing, not the whole text again", done, lines)
 }
 
 // indented reports whether a line after the first begins with a space or a tab.

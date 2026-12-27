@@ -295,3 +295,53 @@ func TestTypingTargetPrefersField(t *testing.T) {
 		t.Fatalf("picked %d", found[0].node.ID)
 	}
 }
+
+// refusingField takes its first lines and drops what comes after, or loses the focus then.
+type refusingField struct {
+	*fakeField
+	takes int
+	lost  bool // the focus, instead of the text
+	val   string
+	lines int
+}
+
+func (f *refusingField) insert(string) error { return errors.New("refused") }
+func (f *refusingField) splice(string) error { return errors.New("refused") }
+func (f *refusingField) keys(line string) error {
+	if f.lines++; f.lines <= f.takes {
+		f.val += line
+	}
+	return nil
+}
+func (f *refusingField) enter() error { f.val += "\n"; return nil }
+func (f *refusingField) ready() error {
+	if f.lost && f.lines >= f.takes && strings.HasSuffix(f.val, "\n") {
+		return errors.New("the focus went elsewhere")
+	}
+	return nil
+}
+
+// In a chat each Return sends its line. When a later line does not go in, the agent must not
+// be told that nothing was typed, nor to paste the whole text: what was sent would go twice.
+func TestLinesTypedBeforeAFailureAreTold(t *testing.T) {
+	origSee := seeNode
+	t.Cleanup(func() { seeNode = origSee })
+	for _, lost := range []bool{false, true} {
+		field := &refusingField{fakeField: &fakeField{}, takes: 2, lost: lost}
+		node := &platform.Node{ID: 1, Role: "AXTextArea", TextInput: true, Value: ""}
+		seeNode = func(target, int) (*platform.Node, error) { n := *node; n.Value = field.val; return &n, nil }
+		_, _, err := writePlainLines(field, target{}, node, "one\ntwo\nthree")
+		if err == nil || !strings.Contains(err.Error(), "2 of 3 lines were typed") || strings.Contains(err.Error(), "foreground=true") || strings.Contains(err.Error(), "the text was not typed") {
+			t.Errorf("focus lost %v: %v", lost, err)
+		}
+		if field.val != "one\ntwo\n" {
+			t.Errorf("field holds %q", field.val)
+		}
+	}
+	field := &refusingField{fakeField: &fakeField{}}
+	node := &platform.Node{ID: 1, Role: "AXTextArea", TextInput: true, Value: "x"}
+	seeNode = func(target, int) (*platform.Node, error) { n := *node; return &n, nil }
+	if _, _, err := writePlainLines(field, target{}, node, "one\ntwo"); err == nil || !strings.Contains(err.Error(), "foreground=true") {
+		t.Errorf("nothing went in, so the whole text may go again: %v", err)
+	}
+}
