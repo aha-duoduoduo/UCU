@@ -331,8 +331,12 @@ func TestManualStepsDoneAreNotAskedAgain(t *testing.T) {
 		if broken.settleManual(target); broken.Manual() != "recovery" {
 			t.Fatal("the hint went away for an app that does not verify")
 		}
+		// The new version removes its download as it starts, before it fails to answer.
+		if err := os.RemoveAll(u.staged()); err != nil {
+			t.Fatal(err)
+		}
 		again := restart(u, target)
-		if again.Manual() != "" || again.Ready() != "" || again.failed() != "9.9.9" {
+		if _, err := os.Stat(u.manualPath()); err == nil || again.Ready() != "" || again.failed() != "9.9.9" {
 			t.Fatalf("Manual = %q, Ready = %q, failed = %q", again.Manual(), again.Ready(), again.failed())
 		}
 	})

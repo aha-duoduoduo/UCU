@@ -154,8 +154,8 @@ func cleanURL(s string) string {
 	scheme, rest, ok := strings.Cut(s, "://")
 	if ok {
 		scheme += "://"
-	} else {
-		scheme, rest = "", s
+	} else if scheme, rest = "", s; strings.HasPrefix(s, "//") {
+		scheme, rest = "//", s[2:]
 	}
 	host := rest
 	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
@@ -163,7 +163,7 @@ func cleanURL(s string) string {
 	}
 	if at := strings.LastIndex(host, "@"); at >= 0 {
 		rest, host = rest[at+1:], host[at+1:]
-	} else if at := strings.LastIndex(rest, "@"); at >= 0 && passwordStart.MatchString(host) {
+	} else if at := strings.LastIndex(rest, "@"); at >= 0 && passwordStart.MatchString(host) && !localPort.MatchString(host) {
 		rest = rest[at+1:]
 		host = rest
 		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
@@ -181,12 +181,17 @@ func cleanURL(s string) string {
 	return scheme + host
 }
 
-// passwordStart is a host part that can only be a user and the start of a password written
-// with a slash, question mark or number sign in it: what follows the colon is no port.
-var passwordStart = regexp.MustCompile(`^[^\[:]+:.*[^0-9]`)
+// passwordStart is a host part that is a user and the start of a password written with a slash,
+// question mark or number sign in it: what follows the colon is no port, or what comes before
+// it no site's name nor this computer's.
+var (
+	passwordStart = regexp.MustCompile(`^[^\[:]+:.*[^0-9]|^[^\[:.]+:`)
+	localPort     = regexp.MustCompile(`^localhost:[0-9]*$`)
+)
 
 // addresses finds the web addresses in a result (a page read starts with its address).
-var addresses = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+`)
+// One ends at a quotation mark, except in its password.
+var addresses = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://([^\s/@]*@)?[^\s"'<>]+`)
 
 // Summarize fits a result's gist (what the call did and its verdict, in one line) to the
 // log: addresses without their query, at most 300 characters.

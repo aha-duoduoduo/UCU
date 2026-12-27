@@ -40,7 +40,7 @@ func New(dir, current string) *Updater {
 // the old app is back in its place (target) with no copy beside it, and the version that did
 // not start is not tried again; or target can be replaced now, as after moving it.
 func (u *Updater) settleManual(target string) {
-	reason := u.Manual()
+	v, reason := u.manualRecord()
 	if reason == "" || target == recoveryCopy(target) {
 		return
 	}
@@ -53,7 +53,10 @@ func (u *Updater) settleManual(target string) {
 			log.Printf("update: cannot verify the restored app: %v", err)
 			return
 		}
-		u.drop(u.Ready())
+		// The version that did not start may have removed its download, as already installed.
+		if r := u.Ready(); v != u.current && (r == "" || r == v) {
+			u.drop(v)
+		}
 	case "manual":
 		const writable = 2 // W_OK
 		if syscall.Access(filepath.Dir(target), writable) != nil || syscall.Access(target, writable) != nil {
@@ -124,11 +127,16 @@ func (u *Updater) Manual() string {
 	if v == "" {
 		return ""
 	}
-	b, _ := os.ReadFile(u.manualPath())
-	if version, reason, _ := strings.Cut(string(b), "\n"); version == v {
+	if version, reason := u.manualRecord(); version == v {
 		return reason
 	}
 	return ""
+}
+
+func (u *Updater) manualRecord() (version, reason string) {
+	b, _ := os.ReadFile(u.manualPath())
+	version, reason, _ = strings.Cut(string(b), "\n")
+	return version, reason
 }
 
 func (u *Updater) failedPath() string { return filepath.Join(u.dir, "failed") }
