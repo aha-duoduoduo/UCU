@@ -30,11 +30,18 @@ func TestEmbeddedPagesThatDoNotAnswer(t *testing.T) {
 		"/ad":     `<title>Busy frame</title><p>Outer text</p><iframe title="Ad" src="OTHER/busy"></iframe>`,
 	}
 	var other string
+	stops := make(chan bool, 1) // whether the browser gave the hidden document up before it had its text
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.URL.Path == "/slow" {
 			w.(http.Flusher).Flush()
-			time.Sleep(400 * time.Millisecond)
+			select {
+			case <-r.Context().Done():
+				stops <- true
+			case <-time.After(10 * time.Second):
+				stops <- false
+			}
+			return
 		}
 		fmt.Fprint(w, "<!doctype html>"+strings.ReplaceAll(pages[r.URL.Path], "OTHER", other))
 	}))
@@ -48,7 +55,10 @@ func TestEmbeddedPagesThatDoNotAnswer(t *testing.T) {
 		if _, err := fmt.Sscanf(page[strings.Index(page, "Tab "):], "Tab %d:", &tab); err != nil {
 			t.Fatalf("no tab in:\n%s", page)
 		}
-		time.Sleep(1500 * time.Millisecond) // stopped or busy by now: Chrome puts off timers of tabs that do not show
+		if path == "/hidden" && !<-stops {
+			t.Fatal("not set up: the page did not stop its hidden document while that loaded")
+		}
+		time.Sleep(1500 * time.Millisecond) // busy by now: Chrome puts off timers of tabs that do not show
 		start := time.Now()
 		page = call(t, "browser_read", map[string]any{"tab_id": tab})
 		if took := time.Since(start); took > atMost {
