@@ -1967,3 +1967,122 @@ func TestCrossDragPointerLagAndLateralTakeover(t *testing.T) {
 		}
 	})
 }
+
+// TestCrossDragGuardsFocusAfterRestore guards against a cross-window drag target (such as
+// LibreOffice opening an Insert Section dialog ~100-350 ms after drop) taking foreground
+// back after UCU already restored the user's window.
+func TestCrossDragGuardsFocusAfterRestore(t *testing.T) {
+	origAct, origPt, origDesk, origPress, origCombo, origLoc, origWarp, origRel, origScr := crossActivate, crossPointIn, crossPointOnDesktop, crossHIDPress, crossHIDCombo, crossMouseLoc, crossWarpMouse, crossReleaseMods, crossScreens
+	origKeys, origAdm, origFr, origSame, origKB, origUF, origRest, origGuard, origLock, origDelay, origMove := crossKeysOnlyTo, crossAdminHolds, crossFrontmostPID, crossSameApp, crossKeyboardIn, crossUserFront, crossRestore, crossGuardFocus, crossLockFront, crossSettleDelay, crossMoveCursor
+	origPlace, origStays, origThere, origApart, origInt, origHit := placePointer, keyboardStays, windowThere, windowApart, interrupted, crossDesktopHit
+	t.Cleanup(func() {
+		crossActivate, crossPointIn, crossPointOnDesktop, crossHIDPress, crossHIDCombo, crossMouseLoc, crossWarpMouse, crossReleaseMods, crossScreens = origAct, origPt, origDesk, origPress, origCombo, origLoc, origWarp, origRel, origScr
+		crossKeysOnlyTo, crossAdminHolds, crossFrontmostPID, crossSameApp, crossKeyboardIn, crossUserFront, crossRestore, crossGuardFocus, crossLockFront, crossSettleDelay, crossMoveCursor = origKeys, origAdm, origFr, origSame, origKB, origUF, origRest, origGuard, origLock, origDelay, origMove
+		placePointer, keyboardStays, windowThere, windowApart, interrupted, crossDesktopHit = origPlace, origStays, origThere, origApart, origInt, origHit
+	})
+
+	type guardCall struct {
+		pid  int
+		win  uint32
+		prev front
+		span time.Duration
+	}
+	for _, tc := range []struct {
+		name      string
+		src, dst  target
+		prev      front
+		toDesktop bool
+		want      []guardCall
+	}{
+		{
+			name: "different apps guard both source and destination",
+			src:  target{app: platform.App{PID: 101, Name: "Explorer"}, win: platform.Window{ID: 11, X: 0, Y: 0, W: 400, H: 400}},
+			dst:  target{app: platform.App{PID: 202, Name: "LibreOffice"}, win: platform.Window{ID: 22, X: 500, Y: 0, W: 400, H: 400}},
+			prev: front{pid: 999, window: 99},
+			want: []guardCall{
+				{pid: 101, win: 11, prev: front{pid: 999, window: 99}, span: 3 * time.Second},
+				{pid: 202, win: 22, prev: front{pid: 999, window: 99}, span: 3 * time.Second},
+			},
+		},
+		{
+			name:      "desktop drop guards source only",
+			src:       target{app: platform.App{PID: 101, Name: "Explorer"}, win: platform.Window{ID: 11, X: 0, Y: 0, W: 400, H: 400}},
+			prev:      front{pid: 999, window: 99},
+			toDesktop: true,
+			want: []guardCall{
+				{pid: 101, win: 11, prev: front{pid: 999, window: 99}, span: 3 * time.Second},
+			},
+		},
+		{
+			name: "same app two windows with other app in front guards pid once",
+			src:  target{app: platform.App{PID: 101, Name: "Explorer"}, win: platform.Window{ID: 11, X: 0, Y: 0, W: 400, H: 400}},
+			dst:  target{app: platform.App{PID: 101, Name: "Explorer"}, win: platform.Window{ID: 22, X: 500, Y: 0, W: 400, H: 400}},
+			prev: front{pid: 999, window: 99},
+			want: []guardCall{
+				{pid: 101, win: 11, prev: front{pid: 999, window: 99}, span: 3 * time.Second},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mx, my := 100.0, 100.0
+			var calls []guardCall
+			crossSettleDelay = 0
+			crossActivate = func(int, uint32) error { return nil }
+			crossPointIn = func(int, uint32, float64, float64) bool { return true }
+			crossPointOnDesktop = func(float64, float64) bool { return true }
+			crossDesktopHit = func(float64, float64) *platform.Node { return nil }
+			crossHIDPress = func(pts []platform.PathPoint, _ float64, _ int, _ uint64, before func(int) error) error {
+				for i := range pts {
+					if i > 0 {
+						mx, my = pts[i-1].X, pts[i-1].Y
+					}
+					if err := before(i); err != nil {
+						return err
+					}
+				}
+				if len(pts) > 0 {
+					mx, my = pts[len(pts)-1].X, pts[len(pts)-1].Y
+				}
+				return before(len(pts))
+			}
+			crossHIDCombo = func(int, uint64) {}
+			crossMouseLoc = func() (float64, float64) { return mx, my }
+			crossWarpMouse = func(x, y float64) { mx, my = x, y }
+			crossReleaseMods = func() {}
+			crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+			crossKeysOnlyTo = func(int) func() { return func() {} }
+			crossAdminHolds = func() error { return nil }
+			crossFrontmostPID = func() int { return tc.src.app.PID }
+			crossSameApp = func(a, b int) bool { return a == b }
+			crossKeyboardIn = func(pid int, _ uint32) bool { return pid == tc.src.app.PID }
+			crossUserFront = func(int) front { return tc.prev }
+			crossRestore = func(front) {}
+			crossGuardFocus = func(pid int, wid uint32, prev front, span time.Duration, _ int) {
+				calls = append(calls, guardCall{pid: pid, win: wid, prev: prev, span: span})
+			}
+			crossLockFront = func(*Engine) (func(), error) { return func() {}, nil }
+			crossMoveCursor = func(*Engine, string, float64, float64, uint32) {}
+			placePointer = func(x, y float64) { mx, my = x, y }
+			keyboardStays = func(int, uint32) bool { return true }
+			windowThere = func(x, _ float64) uint32 {
+				if x < 450 {
+					return tc.src.win.ID
+				}
+				return tc.dst.win.ID
+			}
+			windowApart = func(t target, other uint32) bool { return other != t.win.ID }
+			interrupted = func() bool { return false }
+
+			e := New(nil)
+			e.cursor = false
+			var outPress press
+			err := e.runCrossDrag("s1", tc.src, tc.dst, crossDragGuards{toDesktop: tc.toDesktop}, 100, 100, 660, 100, pathOpts{}, 0, func() error { return nil }, &outPress)
+			if err != nil {
+				t.Fatalf("runCrossDrag: %v", err)
+			}
+			if !slices.Equal(calls, tc.want) {
+				t.Fatalf("crossGuardFocus calls = %+v, want %+v", calls, tc.want)
+			}
+		})
+	}
+}

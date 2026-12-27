@@ -45,6 +45,7 @@ var (
 	crossKeyboardIn     = platform.KeyboardIn
 	crossUserFront      = userFront
 	crossRestore        = func(f front) { f.restore() }
+	crossGuardFocus     = guardFocusFrom
 	crossLockFront      = func(e *Engine) (func(), error) { return e.lockFront() }
 	crossWindowOwnerAt  = platform.WindowOwnerAt
 	crossDesktopOwner   = platform.DesktopElementOwner
@@ -868,6 +869,14 @@ func (e *Engine) runCrossDrag(
 	}
 	restoreFront()
 	crossWarpMouse(mx, my)
+	platform.BacksExplained(src.app.PID)
+	crossGuardFocus(src.app.PID, src.win.ID, prev, 3*time.Second, platform.SendBacks)
+	if !toDesktop && (dst.app.PID != src.app.PID || prev.pid == dst.app.PID && dst.win.ID != src.win.ID) {
+		if dst.app.PID != src.app.PID {
+			platform.BacksExplained(dst.app.PID)
+		}
+		crossGuardFocus(dst.app.PID, dst.win.ID, prev, 3*time.Second, platform.SendBacks)
+	}
 	return err
 }
 
