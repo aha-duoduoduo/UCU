@@ -271,6 +271,17 @@ async function keepingNewTabsBehind(from, group, act) {
   return tabs.filter(Boolean);
 }
 
+/**
+ * What finishDialogWatch tells of a dialog of the page's that did, an action, closed. It runs
+ * at once: Chrome holds anything else back until the page has loaded, which one that goes on
+ * loading never has, and the action was done long before.
+ */
+async function closedDialog(args, did) {
+  if (!did?.watchingDialogs) return {};
+  const seen = await inject(args, finishDialogWatch, [], "ISOLATED", true).catch(() => null);
+  return seen?.dialogPending ? { dialogPending: true, dialogHandledInline: seen.dialogHandledInline === true } : {};
+}
+
 const WATCH_WAIT = 300; // ms an embedded page the action is not in is given to be watched
 
 /**
@@ -679,16 +690,16 @@ const handlers = {
     const tab = await requireOrigin(args);
     job.go();
     await byAgent(tab.id);
-    const staged = await stage(tab, args.group?.id, args.opened === true, args.drawn);
+    const staged = await stage(tab, args.group && sessionGroup(args.group.session, args.group.id), args.opened === true, args.drawn);
     if (staged.fresh) await sleep(300); // the page is laid out and drawn anew in the window
     const win = await chrome.windows.get(staged.windowId);
     return { ...staged, window: frameOf(win, await getTab(tab.id)) };
   },
 
-  /** The staged tab goes back to the window it came from, into the session's group again. */
+  /** The staged tab goes back to the window it came from, and into the group it was in. */
   async unstage(args) {
-    const back = await unstage(args.tabId);
-    return back ? { done: true, ...(await grouped(args.tabId, args.group)) } : { done: true };
+    const { own } = await unstage(args.tabId);
+    return own ? { done: true, ...(await grouped(args.tabId, args.group)) } : { done: true };
   },
 
   /** A picture of the page the tab shows in its window (stage.js). */
@@ -729,9 +740,7 @@ const handlers = {
           if (clicked.opens) adopt((await chrome.tabs.create({ url: clicked.opens, active: false, openerTabId: tab.id, windowId: tab.windowId })).id);
           await settle(args.tabId, args.settle ?? 200);
         } finally {
-          if (clicked.watchingDialogs) {
-            dlg = await inject(args, finishDialogWatch, [], "ISOLATED", Boolean(args.documentId)).catch(() => null);
-          }
+          dlg = await closedDialog(args, clicked);
         }
       });
     });
@@ -739,7 +748,7 @@ const handlers = {
       done: true,
       opened,
       ...did,
-      ...(dlg?.dialogPending ? { dialogPending: true, dialogHandledInline: dlg.dialogHandledInline === true } : {}),
+      ...dlg,
     };
   },
 
@@ -755,9 +764,7 @@ const handlers = {
         try {
           await settle(args.tabId, args.settle ?? 200);
         } finally {
-          if (result?.watchingDialogs) {
-            dlg = await inject(args, finishDialogWatch, [], "ISOLATED", Boolean(args.documentId)).catch(() => null);
-          }
+          dlg = await closedDialog(args, result);
         }
       });
     });
@@ -769,7 +776,7 @@ const handlers = {
       ...result,
       opened,
       ...did,
-      ...(dlg?.dialogPending ? { dialogPending: true, dialogHandledInline: dlg.dialogHandledInline === true } : {}),
+      ...dlg,
     };
   },
 

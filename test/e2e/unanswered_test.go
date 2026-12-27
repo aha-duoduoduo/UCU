@@ -84,3 +84,57 @@ func TestEmbeddedPagesThatDoNotAnswer(t *testing.T) {
 		t.Errorf("it is not waited for again (%v), and a search says what it left out:\n%s", took, page)
 	}
 }
+
+// A click and a text sent in a page that never finishes loading take effect and are told at
+// once. What looks at a dialog afterwards waited for the load, until the 45 s ran out, and the
+// agent was told that nobody knows whether it was sent. Headless: nothing here takes focus.
+func TestActingWhileThePageLoads(t *testing.T) {
+	quit := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<!doctype html><title>Loads on</title><p id="said">Nothing yet</p>
+			<button onclick="ask.showModal()">Ask</button>
+			<dialog id="ask"><form method="dialog"><label>Name <input id="name"></label><button value="ok" onclick="said.textContent = 'Clicked'">Agree</button></form></dialog>
+			<script>ask.querySelector("form").addEventListener("submit", () => { if (name1()) said.textContent = "Sent " + name1(); }); function name1() { return document.getElementById("name").value; }</script>`)
+		w.(http.Flusher).Flush() // and the rest of its text never comes
+		select {
+		case <-quit:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(quit) })
+
+	linkExtension(t, "loading-profile", "--headless=new")
+	page := call(t, "browser_open", map[string]any{"url": server.URL + "/", "new_tab": true})
+	tab := openedTab(t, page)
+	soon := func(tool string, args map[string]any) string {
+		t.Helper()
+		args["tab_id"] = tab
+		start := time.Now()
+		out := call(t, tool, args)
+		took := time.Since(start)
+		t.Logf("%s took %v", tool, took.Round(100*time.Millisecond))
+		if took > 15*time.Second {
+			t.Errorf("%s took %v:\n%s", tool, took, out)
+		}
+		return out
+	}
+	page = soon("browser_read", map[string]any{"full": true})
+	page = soon("browser_click", map[string]any{"element": webElement(t, page, "button", "Ask")})
+	page = soon("browser_click", map[string]any{"element": webElement(t, page, "button", "Agree")})
+	page = soon("browser_read", map[string]any{"full": true})
+	if !strings.Contains(page, "Clicked") {
+		t.Errorf("the click took effect:\n%s", page)
+	}
+	soon("browser_click", map[string]any{"element": webElement(t, page, "button", "Ask")})
+	page = soon("browser_read", map[string]any{"full": true})
+	soon("browser_type", map[string]any{"element": webElement(t, page, "textfield", "Name"), "text": "Ada", "submit": true})
+	if page = soon("browser_read", map[string]any{"full": true}); !strings.Contains(page, "Sent Ada") {
+		t.Errorf("the text was sent:\n%s", page)
+	}
+}

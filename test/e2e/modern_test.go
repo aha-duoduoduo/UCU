@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -242,6 +243,42 @@ func TestModernPage(t *testing.T) {
 			return events.count("cal-user", "trusted_save") == 1 && events.count("cal-user", "captured") == 1
 		})
 		call(t, "browser_close", map[string]any{"tab_id": userInfo.Tab})
+	})
+
+	// A tab the user dragged out of the session's group is theirs to keep: having been shown in
+	// a window of its own for the agent, it is in no group still, and stays open as the session
+	// ends. One the user put in a group of their own is back in that one. Both were closed.
+	t.Run("KeptTabs", func(t *testing.T) {
+		c := startMCP(t, "Keep Agent")
+		tabs := map[string]int{}
+		for _, run := range []string{"kept-out", "kept-theirs", "kept-in"} {
+			tabs[run] = openedTab(t, c.text(t, "browser_open", map[string]any{"url": pageURL("127.0.0.1", "calendar", run), "new_tab": true}))
+		}
+		var group int
+		var name string
+		user.eval(t, fmt.Sprintf(`chrome.tabs.ungroup(%d)`, tabs["kept-out"]), nil)
+		user.eval(t, fmt.Sprintf(`chrome.tabs.group({ tabIds: [%d] }).then((id) => chrome.tabGroups.update(id, { title: "留着", color: "red" })).then(() => true)`, tabs["kept-theirs"]), nil)
+		for run, tab := range tabs {
+			c.text(t, "run_script", map[string]any{"code": fmt.Sprintf(`const t = tab(%d); t.click("新建日程"); t.click("保存");`, tab)})
+			eventually(t, "the page in a window of its own hears its dialog close", func() bool { return events.count(run, "trusted_save") == 1 })
+		}
+		user.eval(t, fmt.Sprintf(`chrome.tabs.get(%d).then((tab) => tab.groupId)`, tabs["kept-out"]), &group)
+		if group != -1 {
+			t.Errorf("the tab the user dragged out is in group %d again", group)
+		}
+		user.eval(t, fmt.Sprintf(`chrome.tabs.get(%d).then((tab) => chrome.tabGroups.get(tab.groupId)).then((group) => group.title + " " + group.color, () => "none")`, tabs["kept-theirs"]), &name)
+		if name != "留着 red" {
+			t.Errorf("the tab the user put in a group of their own is in %q", name)
+		}
+		c.end()
+		open := func(run string) (n int) {
+			user.eval(t, fmt.Sprintf(`chrome.tabs.query({ url: "*://*/pages/calendar.html?run=%s*" }).then((tabs) => tabs.length)`, run), &n)
+			return n
+		}
+		eventually(t, "the session's own tab closes with it", func() bool { return open("kept-in") == 0 })
+		if open("kept-out") != 1 || open("kept-theirs") != 1 {
+			t.Errorf("tabs the user keeps closed with the session: %d and %d are open", open("kept-out"), open("kept-theirs"))
+		}
 	})
 
 	// Reading rows as the very first operation on a fresh single-frame page must initialize

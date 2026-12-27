@@ -6,7 +6,7 @@
 
 import { CommandError } from "./inject.js";
 
-const staged = new Map(); // tab id -> { windowId, from, index }: its own window, and where it was
+const staged = new Map(); // tab id -> { windowId, from, index, group, own }: its own window, and where it was
 
 /** The windows made for staged tabs: a page an agent opens goes into none of them. */
 export const stagedWindows = () => new Set([...staged.values()].map((s) => s.windowId));
@@ -39,9 +39,11 @@ export async function stage(tab, groupId, opened, drawn) {
     frame = { left: Math.round(s.x), top: Math.round(s.y), width: Math.round(Math.min(from.width, s.w)), height: Math.round(Math.min(from.height, s.h)) };
   }
   // Its group goes with it otherwise, and the next page the agent opens into that group with it
-  // (2026-12-19); unstaging puts it back in the group.
+  // (2026-12-19); unstaging puts it back in the group it was in. One the user dragged out of the
+  // session's group is theirs to keep: in it again, it would close with the session.
   const prevGroup = tab.groupId;
-  if (prevGroup !== chrome.tabGroups.TAB_GROUP_ID_NONE) await chrome.tabs.ungroup(tab.id);
+  const look = prevGroup === chrome.tabGroups.TAB_GROUP_ID_NONE ? null : await chrome.tabGroups.get(prevGroup);
+  if (look) await chrome.tabs.ungroup(tab.id);
   let win;
   try {
     win = await chrome.windows.create({ tabId: tab.id, focused: false, ...frame }).catch(() =>
@@ -50,29 +52,39 @@ export async function stage(tab, groupId, opened, drawn) {
       ),
     );
   } catch (err) {
-    if (prevGroup !== chrome.tabGroups.TAB_GROUP_ID_NONE) {
-      await chrome.tabs.group({ groupId: prevGroup, tabIds: [tab.id] }).catch(() => {});
-    }
+    if (look) await regroup(tab.id, from.id, look);
     throw err;
   }
-  staged.set(tab.id, { windowId: win.id, from: from.id, index: tab.index, createdFocused: win.focused === true });
+  staged.set(tab.id, { windowId: win.id, from: from.id, index: tab.index, group: look, own: groupId != null && prevGroup === groupId, createdFocused: win.focused === true });
   return { windowId: win.id, fresh: true };
 }
 
-/** The tab goes back to the window it came from, where it was; its own window closes with it. */
+/** Puts the tab back in its group. Chrome removes a group with its last tab: that one is made again. */
+async function regroup(tabId, windowId, { id, title, color }) {
+  const back = await chrome.tabs.group({ groupId: id, tabIds: [tabId] }).catch(() => null);
+  if (back !== null) return;
+  const groupId = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId } });
+  await chrome.tabGroups.update(groupId, { title, color });
+}
+
+/**
+ * The tab goes back to the window it came from, where it was, and into the group of the user's
+ * it was in; its own window closes with it. own: it was in the session's group and is back.
+ */
 export async function unstage(tabId) {
   const s = staged.get(tabId);
   staged.delete(tabId);
   const tab = s && (await chrome.tabs.get(tabId).catch(() => null));
-  if (!tab || tab.windowId !== s.windowId) return false; // closed, or the user took it elsewhere
+  if (!tab || tab.windowId !== s.windowId) return { own: false }; // closed, or the user took it elsewhere
   const curWin = await chrome.windows.get(s.windowId).catch(() => null);
-  if (curWin?.focused && !s.createdFocused) return false; // the user focused this tab's window; leave it where they see it
-  if (!(await chrome.windows.get(s.from).catch(() => null))) return false;
+  if (curWin?.focused && !s.createdFocused) return { own: false }; // the user focused this tab's window; leave it where they see it
+  if (!(await chrome.windows.get(s.from).catch(() => null))) return { own: false };
   try {
     await chrome.tabs.move(tabId, { windowId: s.from, index: s.index });
-    return true;
+    if (!s.own && s.group) await regroup(tabId, s.from, s.group);
+    return { own: s.own };
   } catch {
-    return false; // original window closed or move failed; leave the tab alive where it is
+    return { own: false }; // original window closed or move failed; leave the tab alive where it is
   }
 }
 
@@ -86,6 +98,7 @@ export async function capture(tab) {
   if (!tab.active || win.state === "minimized") throw new CommandError("not_shown", "its window does not show the tab");
   const [{ result: view } = {}] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
+    injectImmediately: true, // a page that goes on loading is drawn all the same
     func: () => ({ hidden: document.visibilityState === "hidden", width: innerWidth, height: innerHeight }),
   });
   if (!view || view.hidden) throw new CommandError("not_drawn", "the browser does not draw the page now: its window is covered or on another desktop");
