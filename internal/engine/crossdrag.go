@@ -49,6 +49,7 @@ var (
 	crossLockFront      = func(e *Engine) (func(), error) { return e.lockFront() }
 	crossWindowOwnerAt  = platform.WindowOwnerAt
 	crossDesktopOwner   = platform.DesktopElementOwner
+	crossCaptureDesk    = platform.CaptureDisplay
 	crossDesktopInfo    = func(id int) (*platform.Node, error) { return platform.AXInfo(0, 0, id) }
 	crossDesktopHit     = platform.DesktopHit
 	crossIsDesktopShell = platform.IsDesktopShell
@@ -377,12 +378,10 @@ func (e *Engine) crossDrag(session string, a dragArgs) Result {
 		dst.ended = crossEnded
 	}
 
-	if e.rec.Load() != nil && !toDesktop {
-		var named *platform.Node
-		if a.ToElement != 0 {
-			named = toNode
-		}
-		e.drop.Store(dropMark(dst, named))
+	if toDesktop {
+		e.markDrag(a, src, fromNode, nil, nil)
+	} else {
+		e.markDrag(a, src, fromNode, &dst, toNode)
 	}
 
 	// 4. Take before-probes of both source and destination before moving anything.
@@ -401,7 +400,7 @@ func (e *Engine) crossDrag(session string, a dragArgs) Result {
 	var beforeDeskPNG []byte
 	if toDesktop {
 		dpw, dph := deskView.PixelSize()
-		beforeDeskPNG, _ = platform.CaptureDisplay(deskDisplay, dpw, dph)
+		beforeDeskPNG, _ = crossCaptureDesk(deskDisplay, dpw, dph)
 	} else {
 		e.menus.touch(dst.app.PID)
 		dstProbe = e.takeProbe(dst, x2, y2, true, true, nil)
@@ -424,8 +423,10 @@ func (e *Engine) crossDrag(session string, a dragArgs) Result {
 	}
 
 	// 6. Read both source and destination back and report honestly.
+	actedAt := time.Now()
 	time.Sleep(200 * time.Millisecond)
-	return e.crossDragReport(session, a, src, dst, toDesktop, deskDisplay, deskView, srcProbe, dstProbe, beforeDeskPNG, fromNode, toNode, dstLabel, x1, y1, x2, y2, p)
+	r := e.crossDragReport(session, a, src, dst, toDesktop, deskDisplay, deskView, srcProbe, dstProbe, beforeDeskPNG, fromNode, toNode, dstLabel, x1, y1, x2, y2, p, actedAt)
+	return e.passedOn(session, r, srcKey, dstKey)
 }
 
 // sameNodeIdentity requires exact role, subrole (when known), and full label including digits
@@ -1018,7 +1019,9 @@ func (e *Engine) crossDragReport(
 	dstLabel string,
 	x1, y1, x2, y2 float64,
 	p press,
+	actedAt time.Time,
 ) Result {
+	toAgent := e.prog == nil && session != "" // what the agent has seen of the windows; a program's steps are not that
 	// Observe destination first (with a brief retry for async drop processing).
 	var dstSnap *platform.Snapshot
 	var dstPNG []byte
@@ -1028,7 +1031,7 @@ func (e *Engine) crossDragReport(
 
 	if toDesktop {
 		dpw, dph := deskView.PixelSize()
-		dstPNG, _ = platform.CaptureDisplay(deskDisplay, dpw, dph)
+		dstPNG, _ = crossCaptureDesk(deskDisplay, dpw, dph)
 		px, py := deskView.ToPixel(x2, y2)
 		if c := comparePictures(beforeDeskPNG, dstPNG, px, py); c.near || c.far {
 			dstPicChanged = true
@@ -1058,11 +1061,10 @@ func (e *Engine) crossDragReport(
 			}
 		}
 
-		dstNowWins := map[uint32]platform.Window(nil)
+		openedDst := ""
 		if dstProbe != nil {
-			dstNowWins = dstProbe.windowsNow()
+			openedDst = dstProbe.windowChanges()
 		}
-		openedDst := openedWindowsText(dstProbe, dstNowWins)
 		changedElems := 0
 		onlyFocusDst := false
 		if dstProbe != nil && dstSnap != nil {
@@ -1096,7 +1098,7 @@ func (e *Engine) crossDragReport(
 			dstLine = fmt.Sprintf("Destination (%s): could not compare before and after.", dst.app.Name)
 		}
 
-		if dstSnap != nil && session != "" {
+		if dstSnap != nil && toAgent {
 			d, known := e.diffSince(session, dst.key(), dstSnap)
 			if known && !d.empty() {
 				dstDiffText = stateText(dst, dstSnap, shotOmitted, stateExtra{only: d.touched, gone: d.gone, brief: true, second: true})
@@ -1117,11 +1119,10 @@ func (e *Engine) crossDragReport(
 	}
 	spw, sph := src.view.PixelSize()
 	srcPNG, _ = platform.CaptureWindow(src.win.ID, spw, sph)
-	srcNowWins := map[uint32]platform.Window(nil)
-	if srcProbe != nil {
-		srcNowWins = srcProbe.windowsNow()
+	openedSrc := ""
+	if srcProbe != nil && (toDesktop || src.app.PID != dst.app.PID) { // else told of already
+		openedSrc = srcProbe.windowChanges()
 	}
-	openedSrc := openedWindowsText(srcProbe, srcNowWins)
 	srcChangedElems := 0
 	srcOnlyFocus := false
 	if srcProbe != nil && srcSnap != nil {
@@ -1140,7 +1141,7 @@ func (e *Engine) crossDragReport(
 	default:
 		srcLine = fmt.Sprintf("Source (%s): no visible change.", src.app.Name)
 	}
-	if srcSnap != nil && session != "" {
+	if srcSnap != nil && toAgent {
 		d, known := e.diffSince(session, src.key(), srcSnap)
 		if known && !d.empty() {
 			srcDiffText = stateText(src, srcSnap, shotOmitted, stateExtra{only: d.touched, gone: d.gone, brief: true})
@@ -1175,28 +1176,23 @@ func (e *Engine) crossDragReport(
 		b.WriteString(dstDiffText)
 	}
 
-	r := Result{Text: b.String(), changed: did}
+	r := Result{Text: b.String(), changed: did, doubted: did != nil && !*did}
+	for _, p := range []*probe{dstProbe, srcProbe} {
+		if p != nil {
+			r.opened = append(r.opened, p.opened...)
+		}
+	}
+	if e.prog != nil {
+		e.prog.hadWindows(src, srcProbe)
+		e.prog.actedIn(src, srcProbe, srcSnap, actedAt)
+		if !toDesktop {
+			e.prog.hadWindows(dst, dstProbe)
+			e.prog.actedIn(dst, dstProbe, dstSnap, actedAt)
+		}
+	}
 	wantShot := a.Screenshot == nil && !dstChanged || a.Screenshot != nil && *a.Screenshot
 	if wantShot && dstPNG != nil {
 		r.Images = [][]byte{dstPNG}
 	}
 	return r
-}
-
-func openedWindowsText(p *probe, now map[uint32]platform.Window) string {
-	if p == nil || p.windows == nil || now == nil {
-		return ""
-	}
-	var b strings.Builder
-	for id, w := range now {
-		if _, ok := p.windows[id]; !ok {
-			fmt.Fprintf(&b, " Opened window %d %q (pass window=%d to work in it).", id, w.Title, id)
-		}
-	}
-	for id, w := range p.windows {
-		if _, ok := now[id]; !ok {
-			fmt.Fprintf(&b, " Closed window %d %q.", id, w.Title)
-		}
-	}
-	return b.String()
 }

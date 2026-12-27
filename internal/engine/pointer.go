@@ -467,6 +467,7 @@ func (e *Engine) drag(session string, a dragArgs) Result {
 	if err != nil {
 		return errorResult("drag end: %v", err)
 	}
+	e.markDrag(a, t, from, nil, to)
 	o, flags, err := a.options()
 	if err != nil {
 		return errorResult("%v", err)
@@ -545,5 +546,5 @@ func (e *Engine) drag(session string, a dragArgs) Result {
 		return errorResult("drag failed: %v", err)
 	}
 	settle()
-	return e.state(t, fmt.Sprintf("Dragged from %s to %s in %.1f s via %s.%s", describe(from, t, x1, y1), describe(to, t, x2, y2), p.up, method, beside), opt)
+	return e.passedOn(session, e.state(t, fmt.Sprintf("Dragged from %s to %s in %.1f s via %s.%s", describe(from, t, x1, y1), describe(to, t, x2, y2), p.up, method, beside), opt), key)
 }

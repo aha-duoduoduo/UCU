@@ -207,12 +207,9 @@ func (p *probe) onlyFocus(after *platform.Snapshot, selection bool) bool {
 
 func (p *probe) treeChanged(after *platform.Snapshot) bool { return p.changedElements(after) > 0 }
 
-// verdict states whether the action visibly did something, including windows it opened
-// or closed (a new document, a dialog), which the target window's own tree cannot show.
-// ignored is the advice for when nothing did, "" for the usual. did is the same for a program,
-// nil when it is not certain.
-func (p *probe) verdict(after *platform.Snapshot, afterPNG []byte, ignored string) (text string, did *bool) {
-	changed := p.changedElements(after)
+// windowChanges tells of the windows the app opened, which it notes in opened, and closed, a
+// line each.
+func (p *probe) windowChanges() string {
 	var windows strings.Builder
 	now := p.windowsNow()
 	if now == nil || p.windows == nil {
@@ -236,34 +233,44 @@ func (p *probe) verdict(after *platform.Snapshot, afterPNG []byte, ignored strin
 			fmt.Fprintf(&windows, "\nClosed window %d %q.", id, w.Title)
 		}
 	}
+	return windows.String()
+}
+
+// verdict states whether the action visibly did something, including windows it opened
+// or closed (a new document, a dialog), which the target window's own tree cannot show.
+// ignored is the advice for when nothing did, "" for the usual. did is the same for a program,
+// nil when it is not certain.
+func (p *probe) verdict(after *platform.Snapshot, afterPNG []byte, ignored string) (text string, did *bool) {
+	changed := p.changedElements(after)
+	windows := p.windowChanges()
 	if p.unread {
 		seen := "nothing in the window changed"
-		if c := comparePictures(p.png, afterPNG, -1, -1); changed > 0 || c.near || windows.Len() > 0 {
+		if c := comparePictures(p.png, afterPNG, -1, -1); changed > 0 || c.near || windows != "" {
 			seen = "the window changed"
 		}
-		return "Result: not certain: " + seen + ", but what the field holds cannot be read. Look for all of the text in the screenshot (ocr:true reads it), and do not type it again before: it could be there twice." + windows.String(), nil
+		return "Result: not certain: " + seen + ", but what the field holds cannot be read. Look for all of the text in the screenshot (ocr:true reads it), and do not type it again before: it could be there twice." + windows, nil
 	}
 	if meant, got := p.otherRow(after); got != nil {
-		return fmt.Sprintf("Result: not confirmed: this selected %s, not %s, so the click may have gone there. Look at what it did before going on.", brief(*got), brief(*meant)) + windows.String(), told(false)
+		return fmt.Sprintf("Result: not confirmed: this selected %s, not %s, so the click may have gone there. Look at what it did before going on.", brief(*got), brief(*meant)) + windows, told(false)
 	}
 	switch {
 	case changed > 0 && p.stayed(after):
-		return fmt.Sprintf("Result: not certain: %d element(s) changed, but what was dragged is still where it was, perhaps only selected. If it was to be moved, cut and paste it (files), or pass foreground=true.", changed) + windows.String(), nil
+		return fmt.Sprintf("Result: not certain: %d element(s) changed, but what was dragged is still where it was, perhaps only selected. If it was to be moved, cut and paste it (files), or pass foreground=true.", changed) + windows, nil
 	case changed > 0 && p.drag && p.onlyFocus(after, false):
-		return "Result: not certain: only the focus moved, so what was dragged may still be where it was. See below." + windows.String(), nil
+		return "Result: not certain: only the focus moved, so what was dragged may still be where it was. See below." + windows, nil
 	// A .NET list took both presses for row 8 and told its program of no double click (2026-12-14).
-	case changed > 0 && p.twice && windows.Len() == 0 && p.onlyFocus(after, true):
+	case changed > 0 && p.twice && windows == "" && p.onlyFocus(after, true):
 		return "Result: not certain: this selected what it was for, as a single click does. Some lists take a double click only with the real pointer on them: if nothing else came of it, pass foreground=true.", nil
 	case changed > 0 && p.pointer && p.dragged == 0:
-		return fmt.Sprintf("Result: not certain: %d element(s) changed, but the user's pointer is over this window, and some lists and sliders go by it while they are held. See below where it ended; set_value moves a slider, and foreground=true uses the real pointer.", changed) + windows.String(), nil
+		return fmt.Sprintf("Result: not certain: %d element(s) changed, but the user's pointer is over this window, and some lists and sliders go by it while they are held. See below where it ended; set_value moves a slider, and foreground=true uses the real pointer.", changed) + windows, nil
 	case changed > 0 && p.drop:
-		return fmt.Sprintf("Result: not certain: %d element(s) changed, as they do when a thing is only picked up. See below whether it arrived. If it did not, the page uses the system's drag and drop, which takes nothing from the background: pass foreground=true.", changed) + windows.String(), nil
+		return fmt.Sprintf("Result: not certain: %d element(s) changed, as they do when a thing is only picked up. See below whether it arrived. If it did not, the page uses the system's drag and drop, which takes nothing from the background: pass foreground=true.", changed) + windows, nil
 	case changed > 0 && p.missedField(after):
-		return fmt.Sprintf("Result: the field's value is as before, though %d element(s) changed: see below where the text went.", changed) + windows.String(), told(false)
+		return fmt.Sprintf("Result: the field's value is as before, though %d element(s) changed: see below where the text went.", changed) + windows, told(false)
 	case changed > 0:
-		return fmt.Sprintf("Result: confirmed, %d element(s) changed.", changed) + windows.String(), told(true)
-	case windows.Len() > 0:
-		return "Result: confirmed." + windows.String(), told(true)
+		return fmt.Sprintf("Result: confirmed, %d element(s) changed.", changed) + windows, told(true)
+	case windows != "":
+		return "Result: confirmed." + windows, told(true)
 	case (p.png == nil || afterPNG == nil) && p.otherElements(after):
 		return "Result: not certain: other elements are listed now than before, of a window that has more than are read. See below, or find what should have changed.", nil
 	case p.lost && (p.png == nil || afterPNG == nil):

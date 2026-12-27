@@ -146,14 +146,10 @@ func (e *Engine) StopRecording() (string, error) {
 // window is located without asking the app for one, which the action itself does.
 func markFor(raw json.RawMessage) *Mark {
 	var a struct {
-		App      string `json:"app"`
-		Window   string `json:"window"`
-		ToApp    string `json:"to_app"`
-		ToWindow string `json:"to_window"`
-		URL      string `json:"url"`
+		App    string `json:"app"`
+		Window string `json:"window"`
+		URL    string `json:"url"`
 		pointArgs
-		From flexInt `json:"from_element"`
-		To   flexInt `json:"to_element"`
 	}
 	if json.Unmarshal(raw, &a) != nil || a.App == "" || isDesktop(a.App) || applicationLink(a.URL) {
 		return nil
@@ -163,23 +159,6 @@ func markFor(raw json.RawMessage) *Mark {
 		return nil
 	}
 	m := windowMark(t)
-	if a.From != 0 || a.To != 0 {
-		endpoint := func(id flexInt) *Mark {
-			if id == 0 {
-				return nil
-			}
-			n, err := elementFor(t, id, "", "")
-			if err != nil || n == nil {
-				return nil
-			}
-			return elementMark(t, n)
-		}
-		m.From = endpoint(a.From)
-		if strings.TrimSpace(a.ToApp) == "" && strings.TrimSpace(a.ToWindow) == "" {
-			m.To = endpoint(a.To)
-		}
-		return m
-	}
 	var n *platform.Node
 	switch {
 	case a.Element != 0 || strings.TrimSpace(a.Target) != "":
@@ -225,15 +204,31 @@ func elementMark(t target, n *platform.Node) *Mark {
 	return &Mark{Role: n.Role, Label: label, RX: n.X + n.W/2 - t.win.X, RY: n.Y + n.H/2 - t.win.Y}
 }
 
-// dropMark is where a drag into another window ends: that window, and the element when the
-// drag named one by its id. The drag records it itself, once it may use that app.
-func dropMark(t target, n *platform.Node) *Mark {
-	m := windowMark(t)
-	if n != nil {
-		at := elementMark(t, n)
-		m.Role, m.Label, m.RX, m.RY = at.Role, at.Label, at.RX, at.RY
+// markDrag has the recording know the ends of a drag: their elements when the drag named them
+// by id, and the window it goes into when that is another. The drag calls it itself, once it
+// may use the apps and has their turns.
+func (e *Engine) markDrag(a dragArgs, src target, from *platform.Node, dst *target, to *platform.Node) {
+	if e.rec.Load() == nil {
+		return
 	}
-	return m
+	m := windowMark(src)
+	if from != nil && a.FromElement != 0 {
+		m.From = elementMark(src, from)
+	}
+	if to == nil || a.ToElement == 0 {
+		to = nil
+	}
+	switch {
+	case dst != nil:
+		m.To = windowMark(*dst)
+		if to != nil {
+			at := elementMark(*dst, to)
+			m.To.Role, m.To.Label, m.To.RX, m.To.RY = at.Role, at.Label, at.RX, at.RY
+		}
+	case to != nil && !a.isCrossWindow():
+		m.To = elementMark(src, to)
+	}
+	e.dragged.Store(m)
 }
 
 func rowLabel(row *rowText) string {
@@ -279,9 +274,9 @@ func (r *recorder) save(tool string, args json.RawMessage, m *Mark, res Result) 
 		}
 	}
 	s := Step{N: r.n, Time: time.Now(), Tool: tool, Args: args, Mark: m, Result: summary, Outcome: "done"}
-	if res.unsent {
+	if res.Unsent {
 		s.Outcome = "unsent"
-	} else if res.IsError || res.Partial != "" {
+	} else if res.IsError || res.Partial != "" || res.doubted {
 		s.Outcome = "uncertain"
 	}
 	if len(res.Images) > 0 {

@@ -39,7 +39,7 @@ func (e *Engine) OpenExtensionPage(ctx context.Context, app platform.AppInfo, pa
 	}
 	const session = "open-extension-page"
 	turn := open.turnOf(appKey(t.app))
-	if !turn.take(ctx, session) {
+	if !turn.take(ctx, open) {
 		return ctx.Err()
 	}
 	defer turn.give()

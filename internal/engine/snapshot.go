@@ -126,7 +126,7 @@ const overviewDepth = 3
 func (e *Engine) state(t target, note string, opt stateOpts) Result {
 	e.forgetClosed()
 	if opt.quiet {
-		e.prog.hadWindows(t, opt)
+		e.prog.hadWindows(t, opt.probe)
 		e.prog.actedAt = time.Now()
 		return Result{Text: note}
 	}

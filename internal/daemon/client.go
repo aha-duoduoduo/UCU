@@ -51,7 +51,7 @@ const handshake = 5 * time.Second
 func (c *Client) Call(ctx context.Context, session, client, tool string, args json.RawMessage) (engine.Result, error) {
 	answer, seq, err := c.send(Request{Session: session, Client: client, Tool: tool, Args: args, Holds: c.Holds, ImageFormats: c.ImageFormats})
 	if err != nil {
-		return engine.Result{}, err
+		return engine.Result{Unsent: true}, err
 	}
 	select {
 	case resp, ok := <-answer:

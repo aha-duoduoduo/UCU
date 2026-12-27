@@ -152,19 +152,28 @@ func replay(args []string) int {
 		}
 		r, err := c.Call(context.Background(), "replay", control.ReplayClient, tool, b)
 		if err != nil {
-			r = engine.Result{Text: err.Error(), IsError: true}
+			r = engine.Result{Text: err.Error(), IsError: true, Unsent: r.Unsent}
 		}
 		fmt.Printf("%3d %-14s %s\n", s.N, tool, engine.Gist(r.Text, false))
 		if r.IsError || r.Partial != "" {
 			if r.Partial != "" {
 				fmt.Println(r.Partial)
 			}
-			fmt.Printf("stopped; resume with: ucu replay %s --from %d\n", args[0], s.N)
+			fmt.Println(resumeAfter(args[0], s.N, tool, r))
 			return 1
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
 	return 0
+}
+
+// resumeAfter tells how to go on after a step that failed: again from it only when nothing of
+// it was done, else a key would be pressed or a message sent twice.
+func resumeAfter(name string, n int, tool string, r engine.Result) string {
+	if r.Unsent || tool == "ask_user" {
+		return fmt.Sprintf("stopped before this step did anything; resume with: ucu replay %s --from %d", name, n)
+	}
+	return fmt.Sprintf("stopped; this step may have been done in part. Check and complete it manually before resuming with: ucu replay %s --from %d", name, n+1)
 }
 
 // replayOptions reads replay's arguments; anything it does not know is an error, so a

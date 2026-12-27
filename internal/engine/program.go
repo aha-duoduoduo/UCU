@@ -127,7 +127,7 @@ func (e *Engine) runScript(session string, a scriptArgs) Result {
 	var kept json.RawMessage
 	if e.lasting {
 		turn := e.turnOf("program:" + session)
-		if !turn.take(ctx, session) {
+		if !turn.take(ctx, e) {
 			return errorResult("%v", ctx.Err())
 		}
 		defer turn.give()
@@ -219,17 +219,26 @@ func (p *program) state(t target, note string, opt stateOpts) Result {
 	if !opt.asked && p.e.rec.Load() == nil { // it sees no picture it did not ask for
 		opt.shot = shotNever
 	}
-	p.hadWindows(t, opt)
+	p.hadWindows(t, opt.probe)
 	o := p.e.observe(t, opt)
-	p.seen, p.last = &o, &o.t
-	if opt.action {
-		p.actedAt, p.after, p.moved = opt.actedAt, nil, false
-		if o.snap != nil && o.t.win.ID == t.win.ID {
-			p.after = listingFrom(o.snap)
-			p.moved = opt.probe != nil && opt.probe.nodes != nil && opt.probe.nodes.diff(p.after).moves(opt.probe.nodes, p.after)
+	p.seen = &o
+	if snap := o.snap; opt.action {
+		if o.t.win.ID != t.win.ID {
+			snap = nil
 		}
+		p.actedIn(o.t, opt.probe, snap, opt.actedAt)
 	}
+	p.last = &o.t
 	return p.e.present(o, note, opt)
+}
+
+// actedIn notes how an action done at the given time left window t, for what is read next.
+func (p *program) actedIn(t target, before *probe, snap *platform.Snapshot, at time.Time) {
+	p.last, p.actedAt, p.after, p.moved = &t, at, nil, false
+	if snap != nil {
+		p.after = listingFrom(snap)
+		p.moved = before != nil && before.nodes != nil && before.nodes.diff(p.after).moves(before.nodes, p.after)
+	}
 }
 
 // tell has the report say something about the line at work.
@@ -251,9 +260,9 @@ func (p *program) justRead(t target) listing {
 	return p.readNow
 }
 
-func (p *program) hadWindows(t target, opt stateOpts) {
-	if opt.probe != nil && p.before[t.app.PID] == nil {
-		p.before[t.app.PID] = opt.probe.windows
+func (p *program) hadWindows(t target, before *probe) {
+	if before != nil && p.before[t.app.PID] == nil {
+		p.before[t.app.PID] = before.windows
 	}
 }
 

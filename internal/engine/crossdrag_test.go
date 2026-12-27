@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -127,7 +128,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 	}
 	p := press{pts: []platform.PathPoint{{X: 100, Y: 60}, {X: 600, Y: 60, At: 0.3}}, up: 0.55}
 	noShot := false
-	res := e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p)
+	res := e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, time.Now())
 	if !strings.Contains(res.Text, "Result: confirmed") || !strings.Contains(res.Text, "Source (SourceApp):") || !strings.Contains(res.Text, "Destination (DestApp):") {
 		t.Errorf("confirmed case unexpected:\n%s", res.Text)
 	}
@@ -142,7 +143,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 			Nodes: []platform.Node{{ID: 10, Role: "AXStaticText", Label: "Drop here", Focused: true, X: 550, Y: 50, W: 100, H: 30}},
 		}, nil
 	}
-	res = e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p)
+	res = e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, time.Now())
 	if strings.Contains(res.Text, "Result: confirmed") || !strings.Contains(res.Text, "Result: not confirmed") {
 		t.Errorf("focus-only destination must not be called confirmed:\n%s", res.Text)
 	}
@@ -150,8 +151,41 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 	// Case 3: desktop drop with picture change -> not certain (never confirmed).
 	beforeImg := solidPNG(200, 200, color.RGBA{20, 40, 80, 255})
 	afterImg := solidPNG(200, 200, color.RGBA{200, 200, 200, 255})
-	if c := comparePictures(beforeImg, afterImg, 100, 100); !c.near {
-		t.Fatal("test images should differ")
+	origCapture := crossCaptureDesk
+	t.Cleanup(func() { crossCaptureDesk = origCapture })
+	toDesktop := func(after []byte) Result {
+		crossCaptureDesk = func(int, int, int) ([]byte, error) { return after, nil }
+		return e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, target{}, true, 0, NewView(0, 0, 200, 200), srcProbe, nil, beforeImg, nil, nil, "(100,100) on Desktop", 100, 60, 100, 100, p, time.Now())
+	}
+	if res := toDesktop(afterImg); res.changed != nil || res.doubted || !strings.Contains(res.Text, "Result: not certain") {
+		t.Errorf("a changed desktop picture is not certain: changed %v, doubted %v\n%s", res.changed, res.doubted, res.Text)
+	}
+	if res := toDesktop(beforeImg); res.changed == nil || *res.changed || !res.doubted {
+		t.Errorf("nothing changed on the desktop: changed %v, doubted %v\n%s", res.changed, res.doubted, res.Text)
+	}
+
+	// Case 4: in a program, the window the drop opened is told to it, what it reads next is
+	// known to follow an action, and what the agent has seen stays as it was.
+	opened := platform.Window{ID: 3, Title: "New", X: 500, W: 300, H: 300, Alpha: 1, Onscreen: true}
+	windowsOf = func(pid int) ([]platform.Window, error) {
+		if pid == src.app.PID {
+			return []platform.Window{src.win}, nil
+		}
+		return []platform.Window{dst.win, opened}, nil
+	}
+	seen := e.seenBy("s")
+	prog := &program{e: e, session: "s", before: map[int]map[uint32]platform.Window{}}
+	inProgram := &Engine{core: e.core, ctx: e.ctx, prog: prog}
+	at := time.Now()
+	res = inProgram.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, at)
+	if !slices.Equal(res.opened, []int{3}) || !strings.Contains(Gist(res.Text, true), "Opened window 3") {
+		t.Errorf("the opened window is not told to the program: %v\n%s", res.opened, res.Text)
+	}
+	if prog.last == nil || prog.last.win.ID != dst.win.ID || !prog.actedAt.Equal(at) || prog.after == nil || prog.before[200] == nil {
+		t.Errorf("the program does not know of the drag: %+v", prog)
+	}
+	if now := e.seenBy("s"); !reflect.DeepEqual(now, seen) {
+		t.Error("a program's drag changed what the agent has seen")
 	}
 }
 

@@ -221,3 +221,22 @@ func TestDesktopRiskyConfirmScopesEachTarget(t *testing.T) {
 		t.Errorf("different windows shared place %q", scopes[0].Places[0])
 	}
 }
+
+// A drag asks before it has the apps' turns. While it waited it gave away the turn another
+// call of the same session had, and calls of other sessions came between that one's steps.
+func TestAsideLeavesTheTurnOfAnotherCall(t *testing.T) {
+	e := New(nil)
+	at := target{app: platform.App{BundleID: "com.example.app", PID: 7}}
+	one, two := e.For(context.Background(), false), e.For(context.Background(), false)
+	free, err := one.lockApp(appKey(at.app), "s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if two.aside("s", at) != nil {
+		t.Error("a call without the turn may give it away")
+	}
+	if one.aside("s", at) == nil {
+		t.Error("the call that has the turn cannot set the app aside")
+	}
+	free()
+}

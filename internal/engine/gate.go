@@ -299,7 +299,7 @@ func (e *Engine) aside(session string, t target) control.Aside {
 	}
 	turn := e.turnOf(appKey(t.app))
 	turn.mu.Lock()
-	held := turn.holder == session
+	held := turn.holder == e
 	turn.mu.Unlock()
 	if !held {
 		return nil
@@ -310,7 +310,7 @@ func (e *Engine) aside(session string, t target) control.Aside {
 		turn.mu.Unlock()
 		turn.give()
 		return func() bool {
-			turn.take(context.Background(), session) // its call gives it back in any case
+			turn.take(context.Background(), e) // its call gives it back in any case
 			turn.mu.Lock()
 			defer turn.mu.Unlock()
 			return turn.taken == taken+1

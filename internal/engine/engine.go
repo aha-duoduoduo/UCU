@@ -27,10 +27,12 @@ type Result struct {
 	Images  [][]byte `json:"images,omitempty"`
 	IsError bool     `json:"is_error,omitempty"`
 
-	unsent  bool
+	// Unsent says of an error that nothing was done to the app: the call can be made again.
+	Unsent  bool   `json:"unsent,omitempty"`
 	secure  bool   // a password field took input during the call
 	changed *bool  // whether the call visibly did something, when it tells
 	opened  []int  // windows opened during the call
+	doubted bool   // a drag that showed nothing where it ended: a recording has the user look
 	Partial string `json:"partial,omitempty"` // what was not done, or is not known to be; a program or batch ends there
 	log     string // what the action log keeps of it, when not its gist
 }
@@ -87,7 +89,7 @@ type Engine struct {
 	using   atomic.Pointer[appUse]
 	inFront atomic.Bool
 	acted   atomic.Bool
-	drop    atomic.Pointer[Mark] // while recording, where the call's drag into another window ends
+	dragged atomic.Pointer[Mark] // while recording, the ends of the call's drag
 }
 
 type appUse struct{ session, id, name string }
@@ -258,6 +260,10 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 			Millis: time.Since(start).Milliseconds()})
 	}()
 	e.clients.Store(session, client)
+	e.acted.Store(false)
+	ran := false
+	unsent := func() bool { return r.IsError && (!ran || spec.record && beginsToAct[tool] && !e.acted.Load()) }
+	defer func() { r.Unsent = unsent() }()
 	key, run, err := e.admit(session, client, spec, args)
 	if err != nil {
 		return errorResult("%v", err)
@@ -270,27 +276,24 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 		defer unlock()
 	}
 	if rec := e.rec.Load(); rec != nil && spec.record {
-		e.acted.Store(false)
-		e.drop.Store(nil)
+		e.dragged.Store(nil)
 		var m *Mark
-		if !spec.waits { // an action, about to aim in the app's turn; a hand-off aims at nothing
+		if !spec.waits && spec.admitBy != bySelf { // an action, about to aim in the app's turn; a hand-off aims at nothing
 			m = markFor(args)
 		}
 		defer func() {
-			r.unsent = r.IsError && beginsToAct[tool] && !e.acted.Load()
-			if drop := e.drop.Load(); drop != nil && m != nil {
-				m.To = drop
+			if d := e.dragged.Load(); d != nil {
+				m = d
 			}
+			r.Unsent = unsent()
 			rec.save(tool, args, m, r)
 		}()
 	}
 	if err := e.shownKept(session, key); err != nil {
 		return errorResult("%v", err)
 	}
-	r = spec.run(e, session, run)
-	if err := e.shownKept(session, key); err != nil { // it has just loaded
-		r = errorResult("What the window shows is not passed on: %v", err)
-	}
+	ran = true
+	r = e.passedOn(session, spec.run(e, session, run), key)
 	if e.prog == nil && !e.inBatch && e.nudges != nil {
 		if tip := e.nudges.note(session, tool, r.IsError); tip != "" {
 			r.Text += tip
@@ -302,23 +305,34 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 	return r
 }
 
+// passedOn is what an action on these apps came to, unless a window of theirs shows by now what
+// the user keeps agents out of: it may have loaded only then.
+func (e *Engine) passedOn(session string, r Result, keys ...string) Result {
+	for _, key := range keys {
+		if err := e.shownKept(session, key); err != nil {
+			return errorResult("What the window shows is not passed on: %v", err)
+		}
+	}
+	return r
+}
+
 // appTurn is one app's turn: calls on the app take it one at a time.
 type appTurn struct {
 	turn   chan struct{} // holds one thing while a call has the turn
 	mu     sync.Mutex    // guards holder and taken
-	holder string        // the session whose call has the turn
+	holder *Engine       // the call that has the turn: one session may make several at once
 	taken  uint64        // how often the turn was taken
 }
 
 // take waits for the turn, and reports false when ctx ended first.
-func (t *appTurn) take(ctx context.Context, session string) bool {
+func (t *appTurn) take(ctx context.Context, call *Engine) bool {
 	select {
 	case t.turn <- struct{}{}:
 	case <-ctx.Done():
 		return false
 	}
 	t.mu.Lock()
-	t.holder = session
+	t.holder = call
 	t.taken++
 	t.mu.Unlock()
 	return true
@@ -326,7 +340,7 @@ func (t *appTurn) take(ctx context.Context, session string) bool {
 
 func (t *appTurn) give() {
 	t.mu.Lock()
-	t.holder = ""
+	t.holder = nil
 	t.mu.Unlock()
 	<-t.turn
 }
@@ -341,7 +355,7 @@ func (e *Engine) turnOf(key string) *appTurn {
 // lets agents use the app, is looked at again; the user is asked nothing.
 func (e *Engine) lockApp(key, session string) (give func(), err error) {
 	t := e.turnOf(key)
-	got := t.take(e.ctx, session)
+	got := t.take(e.ctx, e)
 	if err = e.ended(); err == nil && !got { // a program's own time may have run out unnoticed
 		err = errors.New("the call was cancelled")
 	}
