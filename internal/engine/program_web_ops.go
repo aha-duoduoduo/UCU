@@ -411,41 +411,21 @@ func (p *program) findTab(words string) (any, error) {
 	if _, err := p.call("browser_tabs", args, ""); err != nil {
 		return nil, err
 	}
-	var exact, fit []browser.ListedTab
-	word := plainWords(words)
-	for _, t := range p.web.tabs {
-		if words == "" && t.Focused {
-			fit = append(fit, t)
-			continue
+	if words == "" {
+		for _, t := range p.web.tabs {
+			if t.Focused {
+				return tabInfo(t), nil
+			}
 		}
-		if words == "" {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(t.URL), strings.TrimSpace(words)) || plainWords(t.Title) == word {
-			exact = append(exact, t)
-		}
-		if strings.Contains(plainWords(t.Title+" "+t.Origin+" "+t.URL), word) {
-			fit = append(fit, t)
-		}
-	}
-	if len(exact) > 0 {
-		fit = exact
-	}
-	if len(fit) == 0 && words == "" {
 		return nil, errors.New("the user is not looking at a web page in this browser; tabs() lists what is open")
 	}
+	fit := p.e.tabsNamed(p.session, p.web.tabs, words)
 	if len(fit) == 0 {
 		return nil, fmt.Errorf("no open tab has %q in its title or address; tabs() lists them, openTab(url) opens one", words)
 	}
 	if len(fit) > 1 {
-		var read []browser.ListedTab
-		for _, t := range fit {
-			if p.e.sessionReadTab(p.session, t.ID) {
-				read = append(read, t)
-			}
-		}
-		if len(read) == 1 {
-			return tabInfo(read[0]), nil
+		if t, ok := p.e.onlyRead(p.session, fit); ok {
+			return tabInfo(t), nil
 		}
 		if p.web.ambiguous == nil {
 			p.web.ambiguous = map[int]ambiguousTab{}

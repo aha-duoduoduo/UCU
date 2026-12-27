@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ucu/internal/browser"
+	"ucu/internal/control"
 	"ucu/internal/platform"
 )
 
@@ -155,6 +156,49 @@ func (e *Engine) lookedAtUnsure() error {
 	return errors.New("another browser did not answer, and the user may be in that one, so which tab they are looking at is not certain. " + how + ", or try again in a moment")
 }
 
+// tabsNamed are those of tabs that a name fits best, in the order given: a whole title or address
+// goes before a part of one, and then a site this client may use before one it would have to
+// ask for, whose tabs only their title and site are matched of.
+func (e *Engine) tabsNamed(session string, tabs []browser.ListedTab, name string) []browser.ListedTab {
+	name = strings.TrimSpace(name)
+	word := plainWords(name)
+	var fits [4][]browser.ListedTab
+	for _, t := range tabs {
+		rank, address := 0, t.URL
+		if !e.siteAllowed(session, t.Origin) {
+			rank, address = 1, ""
+		}
+		switch {
+		case plainWords(t.Title) == word || address != "" && strings.EqualFold(strings.TrimSpace(address), name):
+		case strings.Contains(plainWords(t.Title+" "+t.Origin+" "+address), word):
+			rank += 2
+		default:
+			continue
+		}
+		fits[rank] = append(fits[rank], t)
+	}
+	for _, fit := range fits {
+		if len(fit) > 0 {
+			return fit
+		}
+	}
+	return nil
+}
+
+// onlyRead is the one of tabs this session has read, when it has read just one.
+func (e *Engine) onlyRead(session string, tabs []browser.ListedTab) (only browser.ListedTab, ok bool) {
+	for _, t := range tabs {
+		if !e.sessionReadTab(session, t.ID) {
+			continue
+		}
+		if ok {
+			return only, false
+		}
+		only, ok = t, true
+	}
+	return only, ok
+}
+
 // resolveTabName finds a tab id by exact tab id, title/URL substring, or "active"/"current",
 // matching the same ordering and privacy boundaries as browser_tabs.
 func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int, error) {
@@ -198,77 +242,30 @@ func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int
 		return 0, errors.New("no active web tab found; browser_tabs lists open tabs")
 	}
 	locked := func(t browser.ListedTab) bool { return !e.siteAllowed(session, t.Origin) }
-	kept := func(t browser.ListedTab) bool { return t.Origin == "" || e.siteRefused(session, t.Origin) }
-	needle := plainWords(name)
-	matchExact := func(t browser.ListedTab, includeURL bool) bool {
-		if plainWords(t.Title) == needle {
-			return true
-		}
-		return includeURL && strings.EqualFold(strings.TrimSpace(t.URL), name)
+	tabs = slices.DeleteFunc(tabs, func(t browser.ListedTab) bool { return t.Origin == "" || e.siteRefused(session, t.Origin) })
+	titles := e.ctl == nil || e.ctl.Allowed(session, control.WindowTitles.ID)
+	known := tabs
+	if !titles {
+		known = slices.DeleteFunc(slices.Clone(tabs), locked)
 	}
-	match := func(t browser.ListedTab, includeURL bool) bool {
-		hay := t.Title + " " + t.Origin
-		if includeURL {
-			hay += " " + t.URL
-		}
-		return strings.Contains(plainWords(hay), needle)
-	}
-	pick := func(candidates []browser.ListedTab) (int, error) {
-		if len(candidates) == 1 || !mutating {
-			return candidates[0].ID, nil
-		}
-		var read []browser.ListedTab
-		for _, t := range candidates {
-			if e.sessionReadTab(session, t.ID) {
-				read = append(read, t)
-			}
-		}
-		if len(read) == 1 {
-			return read[0].ID, nil
-		}
-		return 0, e.ambiguousTabsError(session, name, candidates)
-	}
-	var exact, sub []browser.ListedTab
-	for _, t := range tabs {
-		if kept(t) || locked(t) {
-			continue
-		}
-		if matchExact(t, true) {
-			exact = append(exact, t)
-		} else if match(t, true) {
-			sub = append(sub, t)
-		}
-	}
-	if len(exact) > 0 {
-		return pick(exact)
-	}
-	if len(sub) > 0 {
-		return pick(sub)
-	}
-	if slices.ContainsFunc(tabs, func(t browser.ListedTab) bool { return locked(t) && !kept(t) }) {
-		titles := e.mayReadTitles(session)
+	fit := e.tabsNamed(session, known, name)
+	if len(fit) == 0 && len(known) < len(tabs) { // the user is asked for the titles only when nothing else fits
+		titles = e.mayReadTitles(session)
 		if err := e.ended(); err != nil {
 			return 0, err
 		}
 		if titles {
-			var lockedExact, lockedSub []browser.ListedTab
-			for _, t := range tabs {
-				if kept(t) || !locked(t) {
-					continue
-				}
-				if matchExact(t, false) {
-					lockedExact = append(lockedExact, t)
-				} else if match(t, false) {
-					lockedSub = append(lockedSub, t)
-				}
-			}
-			if len(lockedExact) > 0 {
-				return pick(lockedExact)
-			}
-			if len(lockedSub) > 0 {
-				return pick(lockedSub)
-			}
+			fit = e.tabsNamed(session, tabs, name)
 		}
+	}
+	if len(fit) > 1 && mutating {
+		if t, ok := e.onlyRead(session, fit); ok {
+			return t.ID, nil
+		}
+		return 0, e.ambiguousTabsError(session, name, fit)
+	}
+	if len(fit) > 0 {
+		return fit[0].ID, nil
 	}
 	if e.inProgram() {
 		return 0, fmt.Errorf("no open tab matches %q; tabs() lists open tabs and openTab(url) opens a URL", name)
@@ -746,14 +743,6 @@ func (e *Engine) webClick(session string, a webClickArgs) Result {
 	}
 	holding := a.Hold != nil && *a.Hold > 0
 	if holding || a.Mode != "" && a.Mode != "page" {
-		tabID := a.TabID
-		if tabID == 0 {
-			id, err := e.resolveTabName(session, a.Tab, true)
-			if err != nil {
-				return e.webFailed(err)
-			}
-			tabID = flexInt(id)
-		}
 		hold := webClickPress
 		verb := fmt.Sprintf("Clicked element %d", a.Element)
 		if holding {

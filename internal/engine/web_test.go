@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -1934,6 +1935,31 @@ func TestNothingFoundWhileThePageLoads(t *testing.T) {
 }
 
 // A call and a program take one name for the same tab: a whole title goes before a part of one,
+// also on a site not asked for yet. A call took the page that only had the word in its address.
+func TestATabsNameMeansOneTab(t *testing.T) {
+	e := New(withRules(t, `{"allow": ["site:https://shop.example", "window_titles"], "confirm_risky": false}`))
+	e.cursor = false
+	fakeExtension(t, e.Browser, func(command string) map[string]any {
+		if command == "tabs" {
+			return map[string]any{"tabs": []map[string]any{
+				{"tabId": 11, "title": "Cart", "url": "https://shop.example/orders", "origin": "https://shop.example", "idle": 5},
+				{"tabId": 12, "title": "Orders", "url": "https://other.example/x", "origin": "https://other.example", "idle": 9},
+				{"tabId": 13, "title": "Orders of May", "url": "https://other.example/may", "origin": "https://other.example", "idle": 1},
+			}}
+		}
+		return map[string]any{"done": true}
+	})
+	for name, want := range map[string]int{"orders": 12, "may": 13, "shop.example/orders": 11, "orders of": 13, "order": 11} {
+		if id, err := e.resolveTabName("s", flexTab(name), true); id != want {
+			t.Errorf("a call takes %q for tab %d, not %d: %v", name, id, want, err)
+		}
+		res := e.Call("s", "test", "run_script", json.RawMessage(fmt.Sprintf(`{"code":"return tab('%s').id"}`, name)))
+		if !strings.Contains(res.Text, fmt.Sprintf("Returned: %d", want)) {
+			t.Errorf("a program takes %q for another tab than %d: %s", name, want, res.Text)
+		}
+	}
+}
+
 // While agents are paused a drag names no tabs: told by name, it listed those that fit first.
 func TestPausedDragNamesNoTabs(t *testing.T) {
 	ctl := withRules(t, `{"allow": ["site:https://shop.example"], "confirm_risky": false}`)
