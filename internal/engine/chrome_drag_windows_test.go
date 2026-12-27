@@ -167,13 +167,10 @@ var (
 	dragScreenToClient         = dragUser32.NewProc("ScreenToClient")
 	dragClientToScreen         = dragUser32.NewProc("ClientToScreen")
 	dragChildWindowFromPointEx = dragUser32.NewProc("ChildWindowFromPointEx")
-	dragWindowFromPoint        = dragUser32.NewProc("WindowFromPoint")
 	dragGetWindowThreadProcID  = dragUser32.NewProc("GetWindowThreadProcessId")
 	dragAttachThreadInput      = dragUser32.NewProc("AttachThreadInput")
 	dragGetKeyboardState       = dragUser32.NewProc("GetKeyboardState")
 	dragSetKeyboardState       = dragUser32.NewProc("SetKeyboardState")
-	dragSetWindowPos           = dragUser32.NewProc("SetWindowPos")
-	dragGetClassNameW          = dragUser32.NewProc("GetClassNameW")
 )
 
 type dragPoint struct{ X, Y int32 }
@@ -205,29 +202,6 @@ func dragFlush(h uintptr, n int) {
 	for range n + 1 {
 		dragSendMessageTimeoutW.Call(h, 0, 0, 0, 0x3, 250, uintptr(unsafe.Pointer(&res)))
 	}
-}
-
-func dragWindowClassAt(x, y float64) string {
-	p := dragPoint{int32(math.Round(x)), int32(math.Round(y))}
-	pt := uintptr(uint32(p.X)) | uintptr(uint32(p.Y))<<32
-	h, _, _ := dragWindowFromPoint.Call(pt)
-	if h == 0 {
-		return "none"
-	}
-	buf := make([]uint16, 128)
-	n, _, _ := dragGetClassNameW.Call(h, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
-	var pid uint32
-	dragGetWindowThreadProcID.Call(h, uintptr(unsafe.Pointer(&pid)))
-	return fmt.Sprintf("%s(pid=%d)", windows.UTF16ToString(buf[:n]), pid)
-}
-
-func setWindowTopmost(win uint32, topmost bool) {
-	after := ^uintptr(1) // HWND_NOTOPMOST (-2)
-	if topmost {
-		after = ^uintptr(0) // HWND_TOPMOST (-1)
-	}
-	const swpNoMove, swpNoSize, swpNoActivate = 0x0002, 0x0001, 0x0010
-	dragSetWindowPos.Call(uintptr(win), after, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 }
 
 // runRawDrag sends a linear drag from (x1,y1) to (x2,y2) using one of the diagnostic strategies:
@@ -299,22 +273,6 @@ func runRawDrag(root uint32, x1, y1, x2, y2 float64, mode string) {
 		restoreKeys()
 	}
 	dragPostMessageW.Call(h, wmLButtonUp, 0, dragClientLParam(h, x2, y2))
-	dragFlush(h, 1)
-}
-
-func cancelStuckDrag(root uint32, x, y float64) {
-	const (
-		wmKeyDown    = 0x0100
-		wmKeyUp      = 0x0101
-		wmCancelMode = 0x001F
-		wmLButtonUp  = 0x0202
-		vkEscape     = 0x1B
-	)
-	h := dragDeepestChild(uintptr(root), int32(math.Round(x)), int32(math.Round(y)))
-	dragPostMessageW.Call(h, wmLButtonUp, 0, dragClientLParam(h, x, y))
-	dragPostMessageW.Call(h, wmKeyDown, vkEscape, 1)
-	dragPostMessageW.Call(h, wmKeyUp, vkEscape, 1|3<<30)
-	dragPostMessageW.Call(uintptr(root), wmCancelMode, 0, 0)
 	dragFlush(h, 1)
 }
 
@@ -468,136 +426,6 @@ func TestChromeBackgroundDrag(t *testing.T) {
 	}
 	if !longFired {
 		t.Errorf("background long press (0.7s) did not trigger longpress")
-	}
-}
-
-// TestExperimentChromeCardDrop separates the three factors from item 2 when dragging an
-// HTML5 draggable card onto a drop target in Chrome:
-//  1. whether Chrome's drag area is covered by another window (covered),
-//  2. which window sits under the real mouse pointer (pointer),
-//  3. which app is in the foreground (front),
-//
-// across three sending methods ("posted", "lbutton_state", "lbutton_hold").
-func TestExperimentChromeCardDrop(t *testing.T) {
-	origX, origY := platform.MouseLocation()
-	origPID, origWin := platform.FrontmostPID(), platform.KeyboardWindow()
-	other := startForm(t)
-	t.Cleanup(func() {
-		setWindowTopmost(other.window, false)
-		platform.WarpMouse(origX, origY)
-		_ = platform.Activate(origPID, origWin)
-	})
-
-	dc := startDragChrome(t)
-	_ = platform.AXWindow(dc.pid, dc.win, "move", 60, 60, 0, 0)
-	_ = platform.AXWindow(other.pid, other.window, "resize", 0, 0, 760, 700)
-	_ = platform.AXWindow(other.pid, other.window, "move", 840, 60, 0, 0)
-	time.Sleep(300 * time.Millisecond)
-
-	card := findPageNode(t, dc.pid, dc.win, "Card")
-	bin := findPageNode(t, dc.pid, dc.win, "Bin")
-	blank := findPageNode(t, dc.pid, dc.win, "Blank")
-
-	cardX, cardY := card.X+card.W/2, card.Y+card.H/2
-	binX, binY := bin.X+bin.W/2, bin.Y+bin.H/2
-	blankX, blankY := blank.X+blank.W/2, blank.Y+blank.H/2
-
-	type condition struct {
-		name    string
-		covered bool
-		front   string // "other" or "chrome"
-		pointer string // "other", "chrome_blank", "chrome_bin", "over_bin_xy"
-	}
-	conditions := []condition{
-		{"uncovered_frontOther_ptrOther", false, "other", "other"},
-		{"uncovered_frontOther_ptrBlank", false, "other", "chrome_blank"},
-		{"uncovered_frontOther_ptrBin", false, "other", "chrome_bin"},
-		{"uncovered_frontChrome_ptrOther", false, "chrome", "other"},
-		{"uncovered_frontChrome_ptrBlank", false, "chrome", "chrome_blank"},
-		{"uncovered_frontChrome_ptrBin", false, "chrome", "chrome_bin"},
-		{"covered_frontOther_ptrOther", true, "other", "other"},
-		{"covered_frontOther_ptrOverBin", true, "other", "over_bin_xy"},
-		{"covered_frontChrome_ptrOther", true, "chrome", "other"},
-		{"covered_frontChrome_ptrOverBin", true, "chrome", "over_bin_xy"},
-	}
-
-	t.Log("METHOD        | COVERED | FRONT  | POINTER      | REAL_PTR_WINDOW              | START | OVER | DROP  | END   | CHROME_FG | MS")
-	t.Log("--------------+---------+--------+--------------+------------------------------+-------+------+-------+-------+-----------+----")
-
-	for _, method := range []string{"posted", "lbutton_state", "lbutton_hold"} {
-		for _, c := range conditions {
-			setWindowTopmost(other.window, false)
-			if c.covered {
-				_ = platform.AXWindow(other.pid, other.window, "move", 40, 40, 0, 0)
-				if c.front == "chrome" {
-					setWindowTopmost(other.window, true)
-				}
-			} else {
-				_ = platform.AXWindow(other.pid, other.window, "move", 840, 60, 0, 0)
-			}
-			time.Sleep(120 * time.Millisecond)
-
-			if c.front == "chrome" {
-				bringFront(t, dc.pid, dc.win)
-			} else {
-				bringFront(t, other.pid, other.window)
-			}
-			time.Sleep(80 * time.Millisecond)
-
-			otherWin := windowSize(other.pid, other.window)
-			var px, py float64
-			switch c.pointer {
-			case "other":
-				px, py = otherWin.X+otherWin.W-60, otherWin.Y+otherWin.H-60
-			case "chrome_blank":
-				px, py = blankX, blankY
-			case "chrome_bin", "over_bin_xy":
-				px, py = binX, binY
-			}
-			platform.WarpMouse(px, py)
-			time.Sleep(50 * time.Millisecond)
-			ptrWin := dragWindowClassAt(px, py)
-
-			from := dc.events.count()
-			fronts, stop := watchFront()
-			start := time.Now()
-			runRawDrag(dc.win, cardX, cardY, binX, binY, method)
-			ended := dc.events.waitKind(from, "dragend", 400*time.Millisecond)
-			evs := dc.events.since(from)
-			sawStart := false
-			for _, ev := range evs {
-				if ev.Kind == "dragstart" {
-					sawStart = true
-				}
-			}
-			if sawStart && !ended {
-				cancelStuckDrag(dc.win, binX, binY)
-				ended = dc.events.waitKind(from, "dragend", 400*time.Millisecond)
-				evs = dc.events.since(from)
-			}
-			elapsed := time.Since(start)
-			stop()
-
-			dragOver, dropped := 0, false
-			for _, ev := range evs {
-				switch ev.Kind {
-				case "dragover":
-					dragOver++
-				case "drop":
-					dropped = true
-				}
-			}
-			chromeFronted := false
-			if c.front == "other" {
-				for _, sp := range *fronts {
-					if sp.window == uintptr(dc.win) {
-						chromeFronted = true
-					}
-				}
-			}
-			t.Logf("%-13s | %-7v | %-6s | %-12s | %-28s | %-5v | %-4d | %-5v | %-5v | %-9v | %d",
-				method, c.covered, c.front, c.pointer, ptrWin, sawStart, dragOver, dropped, ended, chromeFronted, elapsed.Milliseconds())
-		}
 	}
 }
 

@@ -10,10 +10,12 @@ param(
 $cfgPath = Join-Path $OutDir 'config.json'
 $only = '.'
 $timeoutSec = 900
+$allowFront = @()
 if (Test-Path -LiteralPath $cfgPath) {
     $cfg = Get-Content -LiteralPath $cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($cfg.only) { $only = $cfg.only }
     if ($cfg.timeout_sec) { $timeoutSec = [int]$cfg.timeout_sec }
+    if ($cfg.allow_front) { $allowFront = @($cfg.allow_front) }
 }
 
 $stopFile = Join-Path $OutDir 'stop-sentinel.flag'
@@ -55,13 +57,47 @@ if ($frontBefore.clipboard_seq -ne $frontAfter.clipboard_seq) {
 if ($frontAfter.held) {
     $issues += "modifier keys left held: $($frontAfter.held)"
 }
+$startHwnd = ''
+$startPid = $standIn.Id
+$frontChangeCount = 0
 if (Test-Path -LiteralPath $sentinelLog) {
     foreach ($line in (Get-Content -LiteralPath $sentinelLog -Encoding UTF8)) {
+        if (-not $startHwnd -and $line -match ' start 0x([0-9A-Fa-f]+) \[([^\]]*)\] pid ([0-9]+)') {
+            $startHwnd = $Matches[1].ToUpperInvariant()
+            $startPid = [int]$Matches[3]
+            continue
+        }
         if ($line -match ' (clipboard|zorder|user_popup) ') {
             $issues += $line
+        } elseif ($line -match ' front 0x([0-9A-Fa-f]+) \[([^\]]*)\] pid ([0-9]+)(?: (.*))?$') {
+            $hwndHex = $Matches[1].ToUpperInvariant()
+            $winClass = $Matches[2]
+            $winPid = [int]$Matches[3]
+            $procName = if ($Matches[4]) { $Matches[4].Trim() } else { '' }
+            $isStandIn = ($startHwnd -and $hwndHex -eq $startHwnd) -or ($winPid -eq $startPid) -or ($winPid -eq $standIn.Id)
+            $allowed = $isStandIn -or ($allowFront | Where-Object {
+                $_ -and ($winClass -ieq $_ -or $procName -ieq $_ -or $hwndHex -ieq $_.TrimStart('0x', '0X'))
+            })
+            if (-not $allowed) {
+                $issues += $line
+                $frontChangeCount++
+            }
         } elseif ($line -match ' mouse .* drift=([0-9.]+)' -and [double]$Matches[1] -gt 1.0) {
             $issues += $line
         }
+    }
+}
+if ($frontBefore.foreground -ne $frontAfter.foreground -and $frontChangeCount -eq 0) {
+    $afterAllowed = $false
+    if ($frontAfter.foreground -match '\[([^,\]]+),\s*pid\s+([0-9]+),\s*hwnd\s+([0-9]+)\]$') {
+        $afterProc = $Matches[1].Trim()
+        $afterHwndHex = ('{0:X}' -f [int64]$Matches[3])
+        $afterAllowed = [bool]($allowFront | Where-Object {
+            $_ -and ($afterProc -ieq $_ -or $afterHwndHex -ieq $_.TrimStart('0x', '0X'))
+        })
+    }
+    if (-not $afterAllowed) {
+        $issues += "foreground changed ($($frontBefore.foreground) -> $($frontAfter.foreground))"
     }
 }
 

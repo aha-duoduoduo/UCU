@@ -8,7 +8,8 @@
 param(
     [string]$BundleDir = (Split-Path -Parent $PSScriptRoot),
     [string]$Only = '.',
-    [int]$TimeoutSec = 900
+    [int]$TimeoutSec = 900,
+    [string[]]$AllowFront = @()
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -24,7 +25,7 @@ $outDir = Join-Path ([IO.Path]::GetTempPath()) ('ucu-sandbox-out-' + (Get-Date -
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 # Pass filter arguments via output share so the bundle mount stays strictly read-only.
-@{ only = $Only; timeout_sec = $TimeoutSec } | ConvertTo-Json -Compress |
+@{ only = $Only; timeout_sec = $TimeoutSec; allow_front = $AllowFront } | ConvertTo-Json -Compress |
     Set-Content -LiteralPath (Join-Path $outDir 'config.json') -Encoding UTF8
 
 $wsbPath = Join-Path $outDir 'ucu-tests.wsb'
