@@ -270,9 +270,10 @@ type called struct {
 var beginsToAct = map[string]bool{"click": true, "type_text": true, "press_key": true, "scroll": true, "drag": true,
 	"perform_action": true, "set_value": true, "browser_click": true, "browser_type": true, "browser_drag": true, "browser_scroll": true}
 
-// movesFocus are the tools after which the keyboard may be elsewhere in the window.
+// movesFocus are the tools after which the keyboard may be elsewhere in the window, or keys be
+// meant for another control: a list chosen from after a field was filled (set_value).
 var movesFocus = map[string]bool{"click": true, "type_text": true, "press_key": true, "drag": true, "perform_action": true,
-	"invoke_menu": true, "open_app": true, "open_url": true}
+	"set_value": true, "invoke_menu": true, "open_app": true, "open_url": true}
 
 // focusFilled gives the field just filled the keyboard, its caret at the end, for keys the
 // program sends to the window without naming a field.

@@ -89,6 +89,24 @@ func TestKeysGoToTheLastFieldFilled(t *testing.T) {
 	}
 }
 
+// Not when something was chosen from a list after it: the keys went back to the field.
+func TestKeysAfterAChoiceLeaveTheField(t *testing.T) {
+	w := inFakePC(t, platform.Node{Role: "AXTextField", Label: "A", Value: "a", TextInput: true}, platform.Node{Role: "AXPopUpButton", Label: "B", Value: "x"})
+	chosen, was := "x", chosenItem
+	chosenItem = func(int, uint32, int) (string, bool) { return chosen, true }
+	defer func() { chosenItem = was }()
+	w.after = func(tool string, id int) {
+		if tool == "set_value" {
+			chosen = "y"
+			w.set(id, "y")
+		}
+	}
+	tells(t, runProgram(New(nil), `const a = app("Fake"); a.fill("A", "a"); a.select("B", "y"); a.press("End")`), false)
+	if got := strings.Join(w.did, ","); !strings.Contains(got, "set_value 2") || !strings.Contains(got, "press_key") || strings.Contains(got, "click 1") {
+		t.Errorf("did %q", got)
+	}
+}
+
 // What a field holds is cleared only once that field has the focus: with a click that did not
 // take, another field was emptied (review of 2026-12-14).
 func TestFillClearsNoOtherField(t *testing.T) {
