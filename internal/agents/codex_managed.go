@@ -193,15 +193,28 @@ func restoreCodex(statePath string, state codexState, uninstall bool) error {
 	}
 	next := data
 	if data != nil {
-		next, err = state.restoreApproval(next)
-		if err != nil {
-			return err
+		serverOwned := true
+		if state.Connection != "" {
+			doc, err := readCodexDocument(data)
+			if err != nil {
+				return err
+			}
+			serverOwned, err = ownsCodexServer(doc, state.Connection)
+			if err != nil {
+				return err
+			}
+		}
+		if serverOwned {
+			next, err = state.restoreApproval(next)
+			if err != nil {
+				return err
+			}
 		}
 		next, err = restoreCodexPlugins(next, state.Plugins)
 		if err != nil {
 			return err
 		}
-		if uninstall && state.Connection != "" {
+		if uninstall && state.Connection != "" && serverOwned {
 			doc, err := readCodexDocument(next)
 			if err != nil {
 				return err

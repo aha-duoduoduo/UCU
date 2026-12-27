@@ -141,6 +141,37 @@ func restoreCodexPlugin(data []byte, doc codexDocument, plugin string, change co
 	return data, nil
 }
 
+func sameCodexCommand(a, b codexDocument) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	cmdA, okA := a["command"].(string)
+	cmdB, okB := b["command"].(string)
+	if !okA || !okB || cmdA == "" || cmdA != cmdB {
+		return false
+	}
+	return reflect.DeepEqual(a["args"], b["args"])
+}
+
+func ownsCodexServer(doc codexDocument, inserted string) (bool, error) {
+	current := doc.table(serverKey)
+	if current == nil || inserted == "" {
+		return false, nil
+	}
+	owned, err := readCodexDocument([]byte(inserted))
+	if err != nil {
+		return false, err
+	}
+	ownedServer := owned.table(serverKey)
+	command, _ := ownedServer["command"].(string)
+	shared := newlines([]byte(inserted), sharedCodexEntry(command))
+	sharedDoc, err := readCodexDocument([]byte(shared))
+	if err != nil {
+		return false, err
+	}
+	return sameCodexCommand(current, ownedServer) || sameCodexCommand(current, sharedDoc.table(serverKey)), nil
+}
+
 func removeCodexServer(data []byte, doc codexDocument, inserted string) ([]byte, error) {
 	servers := doc.table(serverKey[:1])
 	if _, exists := servers[identity.Command]; !exists || inserted == "" {
@@ -150,8 +181,17 @@ func removeCodexServer(data []byte, doc codexDocument, inserted string) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	command, _ := owned.table(serverKey)["command"].(string)
+	ownedServer := owned.table(serverKey)
+	command, _ := ownedServer["command"].(string)
 	shared := newlines([]byte(inserted), sharedCodexEntry(command))
+	sharedDoc, err := readCodexDocument([]byte(shared))
+	if err != nil {
+		return nil, err
+	}
+	current := doc.table(serverKey)
+	if !sameCodexCommand(current, ownedServer) && !sameCodexCommand(current, sharedDoc.table(serverKey)) {
+		return data, nil
+	}
 	delete(servers, identity.Command)
 	for _, entry := range []string{inserted, shared} {
 		if restored, ok := removeCodexInsertion(data, entry, doc); ok {

@@ -279,3 +279,84 @@ func TestCodexRestoresAllManagedPlugins(t *testing.T) {
 		t.Fatalf("uninstall did not restore the plugins and preserve the desktop app's changes: %q, %v", data, err)
 	}
 }
+
+func TestCodexUninstallPreservesUserReplacedServer(t *testing.T) {
+	const ucuCmd = `C:\test\ucu.exe`
+	for _, tc := range []struct {
+		name        string
+		replacement string
+	}{
+		{
+			name:        "different command keeping approval",
+			replacement: "\n[mcp_servers.ucu]\ncommand = \"my-custom-server\"\nargs = [\"mcp\"]\n" + codexApprovalLine + "\n",
+		},
+		{
+			name:        "different args keeping approval",
+			replacement: "\n[mcp_servers.ucu]\ncommand = \"C:\\\\test\\\\ucu.exe\"\nargs = [\"--custom\"]\n" + codexApprovalLine + "\n",
+		},
+		{
+			name:        "url server keeping approval",
+			replacement: "\n[mcp_servers.ucu]\nurl = \"http://127.0.0.1:9000/mcp\"\n" + codexApprovalLine + "\n",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path, statePath := filepath.Join(dir, "config.toml"), filepath.Join(dir, "state.json")
+			before := "model = 'original'\n"
+			if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := connectCodex(statePath, path, ucuCmd); err != nil {
+				t.Fatal(err)
+			}
+			if err := reconcileCodex(statePath, path, true, false); err != nil {
+				t.Fatal(err)
+			}
+			want := before + tc.replacement
+			if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			state, err := readCodexState(statePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := restoreCodex(statePath, state, true); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil || string(got) != want {
+				t.Fatalf("uninstall altered user-replaced server: got %q, want %q, err %v", got, want, err)
+			}
+		})
+	}
+
+	t.Run("shared WSL entry is still removed", func(t *testing.T) {
+		dir := t.TempDir()
+		path, statePath := filepath.Join(dir, "config.toml"), filepath.Join(dir, "state.json")
+		before := "model = 'original'\n"
+		if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := connectCodex(statePath, path, ucuCmd); err != nil {
+			t.Fatal(err)
+		}
+		shared := before + sharedCodexEntry(ucuCmd)
+		if err := os.WriteFile(path, []byte(shared), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := reconcileCodex(statePath, path, true, false); err != nil {
+			t.Fatal(err)
+		}
+		state, err := readCodexState(statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := restoreCodex(statePath, state, true); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != before {
+			t.Fatalf("uninstall did not remove shared WSL entry: got %q, want %q, err %v", got, before, err)
+		}
+	})
+}
