@@ -172,6 +172,9 @@ assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)], { top: { at: at(-
 assert.deepEqual(await sites([frame(1, 0, b), frame(2, 0, c)], { top: { at: at(-1) }, d1: index(-1), d2: index(-1) }), [B, C], "in a shadow tree, not told");
 assert.deepEqual(await sites([frame(1, 0, a), frame(4, 1, b)], { top: { at: at(0) }, d1: "silent", d4: index(0) }), [A, B], "one that does not answer, with all in it");
 await assert.rejects(sites([frame(5, 0, a)], { top: { at: at(0) } }), /cannot be told/, "moved on");
+let asked = 0;
+chrome.webNavigation.getAllFrames = async () => structuredClone(asked++ === 0 ? frames : [frames[0], frames[1], { ...frame(7, 0, c), documentId: "d8" }]);
+await assert.rejects(sites([frame(6, 0, a), frame(7, 0, b)], { top: { at: at(-1) }, d6: index(-1), d7: index(-1) }), /cannot be told/, "one of two moved on meanwhile");
 process.exit(0);
 `)
 }

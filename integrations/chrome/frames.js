@@ -317,6 +317,8 @@ export async function sitesAt({ tabId, expectOrigin, documentId }, { x, y }) {
     around = frame;
     place = inner.place;
   }
+  const now = found.length > 0 ? await frameTree(tabId) : tree;
+  if (found.some((frame) => now.get(frame.frameId)?.documentId !== frame.documentId)) throw lost();
   const own = documentId ? frames.find((frame) => frame.documentId === documentId) : tree.get(0);
   return [...new Set(found.flatMap((frame) => frame.chain))].filter((site) => !own?.chain.includes(site)).map((site) => site ?? "");
 }
