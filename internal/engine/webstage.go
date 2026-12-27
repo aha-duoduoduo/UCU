@@ -66,7 +66,7 @@ func (e *Engine) stageTabMode(session string, at browser.At, requireWindow bool)
 			if e.inProgram() {
 				openHint = "openTab(url) opens the page in a tab of your own"
 			}
-			err = fmt.Errorf("tab %d is the user's, and it is not moved out of their window: it can be pictured only while its window shows it. %s", at.TabID, openHint)
+			err = fmt.Errorf("tab %d is the user's, and it is not moved out of their window: what needs its window (a picture of it, keys, input by the window) works only while the window shows it. %s", at.TabID, openHint)
 		}
 		return 0, platform.Window{}, err
 	}
