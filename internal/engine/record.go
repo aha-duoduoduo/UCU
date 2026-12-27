@@ -44,7 +44,8 @@ type Mark struct {
 	// Secure includes input whose destination was not identified.
 	Secure bool  `json:"secure,omitempty"`
 	From   *Mark `json:"from,omitempty"`
-	To     *Mark `json:"to,omitempty"`
+	// To has an app and a window of its own when the drag went into another window.
+	To *Mark `json:"to,omitempty"`
 }
 
 // Step is one recorded action.
@@ -153,45 +154,22 @@ func markFor(raw json.RawMessage) *Mark {
 	if err != nil {
 		return nil
 	}
-	m := &Mark{App: appKey(t.app), Name: t.app.Name, PID: t.app.PID, Window: t.win.Title, WindowID: t.win.ID}
-	m.Document, m.UnverifiedDocument = recordedDocument(t.app, t.win)
-	if slices.Contains(browserIDs, strings.ToLower(t.app.BundleID)) {
-		m.PageDigest = pageDigest(t)
-	}
+	m := windowMark(t)
 	if a.From != 0 || a.To != 0 {
-		endpoint := func(in target, id flexInt) *Mark {
+		endpoint := func(id flexInt) *Mark {
 			if id == 0 {
 				return nil
 			}
-			n, err := elementFor(in, id, "", "")
+			n, err := elementFor(t, id, "", "")
 			if err != nil || n == nil {
 				return nil
 			}
-			label := shownName(*n)
-			if label == "" && (n.Role == "AXRow" || n.Role == itemRole) {
-				if snap, err := seeNodes(in); err == nil {
-					label = rowLabel(rowsOf(snap.Nodes)[n.ID])
-				}
-			}
-			return &Mark{Role: n.Role, Label: label, RX: n.X + n.W/2 - in.win.X, RY: n.Y + n.H/2 - in.win.Y}
+			return elementMark(t, n)
 		}
-		m.From = endpoint(t, a.From)
-		dst := t
-		if strings.TrimSpace(a.ToApp) != "" || strings.TrimSpace(a.ToWindow) != "" {
-			if isDesktop(a.ToApp) {
-				return m
-			}
-			toApp := a.ToApp
-			if strings.TrimSpace(toApp) == "" {
-				toApp = a.App
-			}
-			if dt, err := targetNoReopen(toApp, a.ToWindow); err == nil {
-				dst = dt
-			} else {
-				return m
-			}
+		m.From = endpoint(a.From)
+		if strings.TrimSpace(a.ToApp) == "" && strings.TrimSpace(a.ToWindow) == "" {
+			m.To = endpoint(a.To)
 		}
-		m.To = endpoint(dst, a.To)
 		return m
 	}
 	var n *platform.Node
@@ -215,6 +193,38 @@ func markFor(raw json.RawMessage) *Mark {
 	m.Role, m.Label = n.Role, shownName(*n)
 	m.RX, m.RY = n.X+n.W/2-t.win.X, n.Y+n.H/2-t.win.Y
 	m.Secure = n.Sub == "AXSecureTextField"
+	return m
+}
+
+// windowMark is a window as a recording knows it.
+func windowMark(t target) *Mark {
+	m := &Mark{App: appKey(t.app), Name: t.app.Name, PID: t.app.PID, Window: t.win.Title, WindowID: t.win.ID}
+	m.Document, m.UnverifiedDocument = recordedDocument(t.app, t.win)
+	if slices.Contains(browserIDs, strings.ToLower(t.app.BundleID)) {
+		m.PageDigest = pageDigest(t)
+	}
+	return m
+}
+
+// elementMark is an end of a drag, in window t.
+func elementMark(t target, n *platform.Node) *Mark {
+	label := shownName(*n)
+	if label == "" && (n.Role == "AXRow" || n.Role == itemRole) {
+		if snap, err := seeNodes(t); err == nil {
+			label = rowLabel(rowsOf(snap.Nodes)[n.ID])
+		}
+	}
+	return &Mark{Role: n.Role, Label: label, RX: n.X + n.W/2 - t.win.X, RY: n.Y + n.H/2 - t.win.Y}
+}
+
+// dropMark is where a drag into another window ends: that window, and the element when the
+// drag named one by its id. The drag records it itself, once it may use that app.
+func dropMark(t target, n *platform.Node) *Mark {
+	m := windowMark(t)
+	if n != nil {
+		at := elementMark(t, n)
+		m.Role, m.Label, m.RX, m.RY = at.Role, at.Label, at.RX, at.RY
+	}
 	return m
 }
 
@@ -313,9 +323,9 @@ func firstLines(s string, n int) string {
 func Replanned(tool string, m Mark, args, found map[string]any) (string, map[string]any) {
 	spec := toolsByName[tool]
 	args["app"], args["window"] = found["app"], found["window"]
-	for _, key := range []string{"from_element", "to_element"} {
-		if id, ok := found[key]; ok {
-			args[key] = id
+	for _, key := range []string{"from_element", "to_app", "to_window", "to_element"} {
+		if v, ok := found[key]; ok {
+			args[key] = v
 		}
 	}
 	_, element := args["element"]
@@ -380,60 +390,88 @@ func Unplaced(tool string, args map[string]any) (string, map[string]any) {
 // role and label nearest to its old place. Only point-based steps may reuse coordinates. It returns the
 // arguments to aim with: window plus element, or window plus x, y screenshot pixels.
 func (e *Engine) Locate(m Mark) (map[string]any, error) {
-	app, win, err := locateRecordedWindow(m)
+	t, err := recordedTarget(m)
 	if err != nil {
 		return nil, err
 	}
-	t := target{app: app, win: win, view: NewView(win.X, win.Y, win.W, win.H)}
-	noteRead(t)
-	out := map[string]any{"app": strconv.Itoa(app.PID), "window": strconv.Itoa(int(win.ID))}
-	if m.Label != "" || m.From != nil || m.To != nil {
-		snap, err := seeNodes(t)
+	out := map[string]any{"app": strconv.Itoa(t.app.PID), "window": strconv.Itoa(int(t.win.ID))}
+	marks := map[string]*Mark{"element": &m, "from_element": m.From}
+	if m.To == nil || m.To.App == "" {
+		marks["to_element"] = m.To
+	} else {
+		dst, err := recordedTarget(*m.To)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("drag end: %w", err)
 		}
-		var rows map[int]*rowText
-		for key, mark := range map[string]*Mark{"element": &m, "from_element": m.From, "to_element": m.To} {
-			if mark == nil || mark.Label == "" {
-				continue
-			}
-			best, bestD := -1, math.MaxFloat64
-			for _, n := range snap.Nodes {
-				if n.Role != mark.Role {
-					continue
-				}
-				label := shownName(n)
-				fromRow := label == "" && key != "element" && (n.Role == "AXRow" || n.Role == itemRole)
-				if fromRow {
-					if rows == nil {
-						rows = rowsOf(snap.Nodes)
-					}
-					label = rowLabel(rows[n.ID])
-				}
-				if label != mark.Label {
-					continue
-				}
-				if fromRow && best >= 0 {
-					return nil, fmt.Errorf("several rows match %q; choose the intended row before resuming", label)
-				}
-				d := math.Hypot(n.X+n.W/2-win.X-mark.RX, n.Y+n.H/2-win.Y-mark.RY)
-				if d < bestD {
-					best, bestD = n.ID, d
-				} else if d == bestD {
-					best = -1
-				}
-			}
-			if best >= 0 {
-				out[key] = best
-			}
-		}
-		if out["element"] != nil {
-			return out, nil
+		out["to_app"], out["to_window"] = strconv.Itoa(dst.app.PID), strconv.Itoa(int(dst.win.ID))
+		if err := findMarks(dst, map[string]*Mark{"to_element": m.To}, out); err != nil {
+			return nil, fmt.Errorf("drag end: %w", err)
 		}
 	}
-	px, py := t.view.ToPixel(win.X+m.RX, win.Y+m.RY)
+	if err := findMarks(t, marks, out); err != nil {
+		return nil, err
+	}
+	if out["element"] != nil {
+		return out, nil
+	}
+	px, py := t.view.ToPixel(t.win.X+m.RX, t.win.Y+m.RY)
 	out["x"], out["y"] = px, py
 	return out, nil
+}
+
+func recordedTarget(m Mark) (target, error) {
+	app, win, err := locateRecordedWindow(m)
+	if err != nil {
+		return target{}, err
+	}
+	t := target{app: app, win: win, view: NewView(win.X, win.Y, win.W, win.H)}
+	noteRead(t)
+	return t, nil
+}
+
+// findMarks puts the ids of the recorded elements that window t has into out, by argument.
+func findMarks(t target, marks map[string]*Mark, out map[string]any) error {
+	maps.DeleteFunc(marks, func(_ string, m *Mark) bool { return m == nil || m.Label == "" })
+	if len(marks) == 0 {
+		return nil
+	}
+	snap, err := seeNodes(t)
+	if err != nil {
+		return err
+	}
+	var rows map[int]*rowText
+	for key, mark := range marks {
+		best, bestD := -1, math.MaxFloat64
+		for _, n := range snap.Nodes {
+			if n.Role != mark.Role {
+				continue
+			}
+			label := shownName(n)
+			fromRow := label == "" && key != "element" && (n.Role == "AXRow" || n.Role == itemRole)
+			if fromRow {
+				if rows == nil {
+					rows = rowsOf(snap.Nodes)
+				}
+				label = rowLabel(rows[n.ID])
+			}
+			if label != mark.Label {
+				continue
+			}
+			if fromRow && best >= 0 {
+				return fmt.Errorf("several rows match %q; choose the intended row before resuming", label)
+			}
+			d := math.Hypot(n.X+n.W/2-t.win.X-mark.RX, n.Y+n.H/2-t.win.Y-mark.RY)
+			if d < bestD {
+				best, bestD = n.ID, d
+			} else if d == bestD {
+				best = -1
+			}
+		}
+		if best >= 0 {
+			out[key] = best
+		}
+	}
+	return nil
 }
 
 // Only known non-document apps can match a replacement Windows window by title alone.

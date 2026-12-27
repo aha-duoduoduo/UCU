@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -395,6 +396,71 @@ func TestCrossWindowDrag(t *testing.T) {
 	}
 	if x, y := platform.MouseLocation(); x != mx || y != my {
 		t.Errorf("pointer not put back: was %.0f,%.0f, now %.0f,%.0f", mx, my, x, y)
+	}
+}
+
+// A recorded drag into another app's window goes into that window when it is replayed,
+// though another window of that app has come to the front since: a file would end up in
+// another folder, reported as done. The recording names only the app, as an agent did.
+func TestReplayDragIntoRecordedWindow(t *testing.T) {
+	needsFocus(t)
+	for _, by := range []string{"point", "element"} {
+		t.Run(by, func(t *testing.T) {
+			_, dragPID, _ := launchDrag(t)
+			statePath, dropPID, _ := launchDrop(t, originX+680, originY)
+			dragApp, dropApp := strconv.Itoa(dragPID), strconv.Itoa(dropPID)
+			call(t, "manage_window", map[string]any{"app": dragApp, "action": "move", "x": originX + 120, "y": originY})
+			item := getState(t, dragApp).find(t, "group", "Item")
+			zone := getState(t, dropApp).find(t, "group", "Drop zone")
+			args := map[string]any{"app": dragApp, "from_element": item.ID, "to_app": dropApp, "screenshot": false}
+			if by == "point" {
+				args["to_x"], args["to_y"] = zone.X, zone.Y
+			} else {
+				args["to_element"] = zone.ID
+			}
+			name := "drag-by-" + by
+			if out, err := exec.Command(ucuBin, "record", "start", name).CombinedOutput(); err != nil {
+				t.Fatalf("start: %s", out)
+			}
+			said, ok := callMaybe(t, "drag", args)
+			if out, err := exec.Command(ucuBin, "record", "stop").CombinedOutput(); err != nil {
+				t.Fatalf("stop: %s", out)
+			}
+			stopped := func(out string) bool {
+				return strings.Contains(out, "waits for a pause") || strings.Contains(out, "the user took over")
+			}
+			if stopped(said) {
+				t.Skipf("the drag to record gave way to the user: %s", said)
+			}
+			if !ok {
+				t.Fatal(said)
+			}
+			eventually(t, "recorded drop", eq(statePath, "droppedOn", "EvalDrop"))
+
+			front := false
+			for range 6 { // the system does not always let an app in the background reorder its windows
+				_ = syscall.Kill(dropPID, syscall.SIGUSR1)
+				time.Sleep(300 * time.Millisecond)
+				if front = regexp.MustCompile(`(?m)^Window \d+: "Second drop"`).MatchString(getState(t, dropApp).text); front {
+					break
+				}
+			}
+			if !front {
+				t.Skip("the second window did not come in front of the first")
+			}
+			drops := num(statePath, "drops")
+			out, err := exec.Command(ucuBin, "replay", name).CombinedOutput()
+			if stopped(string(out)) {
+				t.Skipf("the replay gave way to the user: %s", out)
+			}
+			if err != nil {
+				t.Fatalf("replay: %v\n%s", err, out)
+			}
+			eventually(t, "replayed drop", func() bool { return num(statePath, "drops") > drops })
+			if on := readJSON(statePath)["droppedOn"]; on != "EvalDrop" {
+				t.Fatalf("replay dropped on %q:\n%s", on, out)
+			}
+		})
 	}
 }
 

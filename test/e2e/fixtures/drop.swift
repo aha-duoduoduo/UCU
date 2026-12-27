@@ -1,13 +1,14 @@
 // AppKit drop & paste target fixture for cross-window drag and background file-paste tests.
 // Accepts dragged files (.fileURL), dragged strings (.string), and Cmd+V pasted file URLs
 // from NSPasteboard.general, displaying what arrived so accessibility sees the change too.
-// Arguments: <state.json> <x> <y> <w> <h>, a global top-left frame.
+// Arguments: <state.json> <x> <y> <w> <h>, a global top-left frame. SIGUSR1 puts a
+// second window of the kind, below the first, in front of it; the state names the one dropped on.
 import AppKit
 
 let args = CommandLine.arguments
 let statePath = args[1]
 let frame = (x: Double(args[2])!, y: Double(args[3])!, w: Double(args[4])!, h: Double(args[5])!)
-var state: [String: Any] = ["droppedFiles": [String](), "droppedText": "", "pastedFiles": [String](), "entered": 0, "updated": 0]
+var state: [String: Any] = ["droppedFiles": [String](), "droppedText": "", "droppedOn": "", "drops": 0, "pastedFiles": [String](), "entered": 0, "updated": 0]
 
 func dump() {
     try? JSONSerialization.data(withJSONObject: state).write(to: URL(fileURLWithPath: statePath))
@@ -52,6 +53,8 @@ final class DropZone: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let pb = sender.draggingPasteboard
+        state["droppedOn"] = window?.title ?? ""
+        state["drops"] = (state["drops"] as! Int) + 1
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             let paths = urls.map { $0.path }
             state["droppedFiles"] = paths
@@ -106,18 +109,29 @@ final class DropZone: NSView {
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
-    var window: NSWindow!
+    var windows: [NSWindow] = []
+    let second = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        window = makeWindow(frame.x, frame.y, frame.w, frame.h, [.titled])
-        window.title = "EvalDrop"
+        open("EvalDrop", y: frame.y)
+        signal(SIGUSR1, SIG_IGN)
+        second.setEventHandler { [unowned self] in
+            if windows.count > 1 { windows[1].orderFrontRegardless() } else { open("Second drop", y: frame.y + frame.h + 40) }
+        }
+        second.resume()
+        dump()
+    }
+
+    func open(_ title: String, y: Double) {
+        let window = makeWindow(frame.x, y, frame.w, frame.h, [.titled])
+        window.title = title
         let zone = DropZone(frame: NSRect(x: 16, y: 16, width: frame.w - 32, height: frame.h - 60))
         let root = NSView(frame: NSRect(x: 0, y: 0, width: frame.w, height: frame.h - 28))
         root.addSubview(zone)
         window.contentView = root
         window.makeFirstResponder(zone)
         window.orderFrontRegardless()
-        dump()
+        windows.append(window)
     }
 }
 

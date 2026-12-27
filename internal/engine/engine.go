@@ -87,6 +87,7 @@ type Engine struct {
 	using   atomic.Pointer[appUse]
 	inFront atomic.Bool
 	acted   atomic.Bool
+	drop    atomic.Pointer[Mark] // while recording, where the call's drag into another window ends
 }
 
 type appUse struct{ session, id, name string }
@@ -270,12 +271,16 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 	}
 	if rec := e.rec.Load(); rec != nil && spec.record {
 		e.acted.Store(false)
+		e.drop.Store(nil)
 		var m *Mark
 		if !spec.waits { // an action, about to aim in the app's turn; a hand-off aims at nothing
 			m = markFor(args)
 		}
 		defer func() {
 			r.unsent = r.IsError && beginsToAct[tool] && !e.acted.Load()
+			if drop := e.drop.Load(); drop != nil && m != nil {
+				m.To = drop
+			}
 			rec.save(tool, args, m, r)
 		}()
 	}

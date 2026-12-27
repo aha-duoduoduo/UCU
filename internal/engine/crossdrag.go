@@ -376,6 +376,14 @@ func (e *Engine) crossDrag(session string, a dragArgs) Result {
 		dst.ended = crossEnded
 	}
 
+	if e.rec.Load() != nil && !toDesktop {
+		var named *platform.Node
+		if a.ToElement != 0 {
+			named = toNode
+		}
+		e.drop.Store(dropMark(dst, named))
+	}
+
 	// 4. Take before-probes of both source and destination before moving anything.
 	e.acting()
 	if e.ctl != nil {
