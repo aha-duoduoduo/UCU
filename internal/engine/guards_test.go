@@ -74,9 +74,9 @@ func TestEachPressOfAButtonIsAsked(t *testing.T) {
 			}
 		}
 		var asked []string
-		on := target{presses: &pressGuard{at: c.order[0], ask: func(label string) error {
-			asked = append(asked, label)
-			if label == c.no {
+		on := target{presses: &pressGuard{at: c.order[0], ask: func(n *platform.Node) error {
+			asked = append(asked, n.Label)
+			if n.Label == c.no {
 				return refused
 			}
 			return nil
@@ -250,7 +250,7 @@ func TestDelayedFocusBeforeSending(t *testing.T) {
 				sent++
 			}
 		}
-		g := &pressGuard{at: &nodes[0], ask: func(s string) error {
+		g := &pressGuard{at: &nodes[0], ask: func(*platform.Node) error {
 			if scenario == "question moved" {
 				stopped = true
 				return nil
@@ -295,7 +295,7 @@ func TestPasswordKeySequence(t *testing.T) {
 			n = &platform.Node{ID: 2, Role: "AXTextField", TextInput: true}
 		}
 	}
-	at := target{presses: &pressGuard{at: n, ask: func(string) error { return nil }}}
+	at := target{presses: &pressGuard{at: n, ask: func(*platform.Node) error { return nil }}}
 	_, err := pressCombos(at, []KeyCombo{{Code: 1}, {Code: 2}, {Code: 3}})
 	if sent != 1 || err == nil {
 		t.Errorf("sent %d, %v", sent, err)
@@ -361,7 +361,7 @@ func TestReturnInAFieldMadeAnew(t *testing.T) {
 			sent++
 		}
 	}
-	at := target{presses: &pressGuard{at: &platform.Node{ID: 1, Role: "AXTextField", TextInput: true}, ask: func(string) error { return nil }}}
+	at := target{presses: &pressGuard{at: &platform.Node{ID: 1, Role: "AXTextField", TextInput: true}, ask: func(*platform.Node) error { return nil }}}
 	if _, err := pressCombos(at, []KeyCombo{{Code: platform.KeyReturn}}); err != nil || sent != 1 {
 		t.Errorf("sent %d, %v", sent, err)
 	}

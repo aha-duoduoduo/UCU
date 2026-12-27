@@ -101,8 +101,6 @@ func (d *daemon) extensionView() (platform.ExtensionView, extensionTarget) {
 		view = platform.ExtensionView{State: l10n.T("Needs Refresh"), Button: l10n.T("Refresh"), Action: "refresh"}
 	case target.installed:
 		return platform.ExtensionView{State: l10n.T("Not Connected"), Button: l10n.T("Open Browser"), Action: "launch"}, target
-	case ready:
-		return platform.ExtensionView{State: l10n.T("Extension Connected")}, target
 	default:
 		view = platform.ExtensionView{State: l10n.T("Not Installed"), Button: l10n.T("Install"), Action: "install"}
 	}

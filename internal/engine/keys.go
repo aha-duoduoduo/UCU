@@ -193,7 +193,7 @@ func (e *Engine) pressKey(session string, a keyArgs) (result Result) {
 	t.presses.all = keymap["a"].Code
 	askPage := func(n *platform.Node) error { return e.confirmPayment(session, t, n) }
 	if a.asks != nil {
-		t.presses.askNode, t.presses.into, askPage = a.asks.button, a.asks.into, a.asks.page
+		t.presses.ask, t.presses.into, askPage = a.asks.button, a.asks.into, a.asks.page
 	}
 	defer func() { result.secure = t.presses.secure || secret(focused) }()
 	if err := t.presses.prepare(combos[0].Code); err != nil { // before the app comes forward for it

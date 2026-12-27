@@ -246,20 +246,9 @@ export const linesOf = (items) => items.map((item) => ({ text: lineOf(item), bot
 export async function readRows(args, within) {
   const { tabId, documentId } = args;
   if (documentId || within) {
-    let res = documentId
+    const res = documentId
       ? await runInPage(args, collectRows, [0, within])
       : await numberTop(args, collectRows, (first) => [first, within]);
-    if (res.needInit && !within) {
-      if (documentId) {
-        const frame = [...(await frameTree(tabId)).values()].find((f) => f.documentId === documentId);
-        const slot = frame?.slot ?? 0;
-        await runInPage(args, collectPage, [slot, slot * SLOT + 1, false]);
-        res = await runInPage(args, collectRows, [0, 0]);
-      } else {
-        await numberTop(args, collectPage, (first) => [0, first, false]);
-        res = await numberTop(args, collectRows, (first) => [first, 0]);
-      }
-    }
     return { rows: res.rows, loading: res.loading, unread: 0 };
   }
   const tree = await frameTree(tabId);

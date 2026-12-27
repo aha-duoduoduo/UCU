@@ -214,6 +214,9 @@ func planStep(c *daemon.Client, s engine.Step) (string, map[string]any, error) {
 	for k, v := range a {
 		switch lower := strings.ToLower(k); lower {
 		case "from_element", "to_element", "element", "x", "y":
+			if k == lower {
+				continue
+			}
 			delete(a, k)
 			a[lower] = v
 		}

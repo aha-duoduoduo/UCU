@@ -35,7 +35,6 @@ var (
 // authState filters macOS authentication log lines incrementally in O(1) memory instead of
 // buffering raw log output.
 type authState struct {
-	owner              string
 	requesterPath      string
 	requesterPID       int
 	attributedAccepted bool
@@ -171,7 +170,7 @@ func startAuthWatch(owner, requesterPath string, requesterPID int) (finish func(
 		return func(bool) authOutcome { return authUnknown }, false, func() {}
 	}
 	var mu sync.Mutex
-	state := authState{owner: owner, requesterPath: requesterPath, requesterPID: requesterPID}
+	state := authState{requesterPath: requesterPath, requesterPID: requesterPID}
 	ready := make(chan bool, 1)
 	done := make(chan struct{})
 	go func() {

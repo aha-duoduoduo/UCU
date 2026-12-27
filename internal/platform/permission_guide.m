@@ -108,7 +108,6 @@ static NSScreen *ucu_screen_for_cg_rect(CGRect cgRect) {
 @property(nonatomic) NSTimer *pollTimer;
 @property(nonatomic) NSString *currentKey;
 @property(nonatomic) NSMutableSet<NSString *> *autoOpened;
-@property(nonatomic) BOOL dismissed;
 @property(nonatomic) BOOL finished;
 @property(nonatomic) CGFloat targetWidth;
 @end
@@ -322,7 +321,6 @@ static NSView *ucu_guide_build_content(NSArray<NSDictionary *> *perms, NSArray<N
 
 - (void)show:(BOOL)ask {
     if (getenv("UCU_HOME")) return; // isolated test daemons never pop onboarding UI
-    self.dismissed = NO;
     self.finished = NO;
     NSArray<NSDictionary *> *perms = ucu_permissions();
     NSArray<NSNumber *> *grants = [self currentGrants:perms];
@@ -379,7 +377,6 @@ static NSView *ucu_guide_build_content(NSArray<NSDictionary *> *perms, NSArray<N
 }
 
 - (void)later:(id)sender {
-    self.dismissed = YES;
     [self closeAnimated:YES];
 }
 
@@ -387,8 +384,4 @@ static NSView *ucu_guide_build_content(NSArray<NSDictionary *> *perms, NSArray<N
 
 void ucu_permission_guide_show(BOOL ask) {
     dispatch_async(dispatch_get_main_queue(), ^{ [ucu_guide() show:ask]; });
-}
-
-void ucu_permission_guide_hide(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [ucu_guide() closeAnimated:NO]; });
 }

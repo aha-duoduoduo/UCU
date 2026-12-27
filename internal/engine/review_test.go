@@ -54,7 +54,7 @@ func sendsKeys(t *testing.T, at target, combos []KeyCombo, focus func(sent int) 
 // A code's boxes that go on by themselves: an ordinary one, one for a password, another.
 func TestPasswordBoxReachedOnTheWay(t *testing.T) {
 	boxes := []*platform.Node{{ID: 1, Role: "AXTextField", TextInput: true}, {ID: 2, Role: "AXTextField", Sub: "AXSecureTextField", TextInput: true}, {ID: 3, Role: "AXTextField", TextInput: true}}
-	g := &pressGuard{at: boxes[0], ask: func(string) error { return nil }}
+	g := &pressGuard{at: boxes[0], ask: func(*platform.Node) error { return nil }}
 	sent, err := sendsKeys(t, target{presses: g}, []KeyCombo{{Code: -1}, {Code: -1}, {Code: -1}}, func(sent int) *platform.Node { return boxes[min(sent, 2)] })
 	if sent != 2 || err == nil || !g.secure {
 		t.Errorf("sent %d keys, secure %v, %v", sent, g.secure, err)
@@ -65,7 +65,7 @@ func TestPasswordBoxReachedOnTheWay(t *testing.T) {
 func TestSecondMoveToldLate(t *testing.T) {
 	nodes := []*platform.Node{{ID: 1, Role: "AXTextField"}, {ID: 2, Role: "AXTextField"}, {ID: 3, Role: "AXButton", Label: "Delete"}}
 	asked := false
-	g := &pressGuard{at: nodes[0], ask: func(string) error { asked = true; return errors.New("no") }}
+	g := &pressGuard{at: nodes[0], ask: func(*platform.Node) error { asked = true; return errors.New("no") }}
 	down := KeyCombo{Code: platform.NamedKeys["down"]}
 	var second time.Time
 	sent, _ := sendsKeys(t, target{presses: g}, []KeyCombo{down, down, {Code: platform.KeySpace}}, func(sent int) *platform.Node {
@@ -91,7 +91,7 @@ func TestButtonThatGetsTheFocusForTheKey(t *testing.T) {
 	yes := &platform.Node{ID: 1, Role: "AXButton", Label: "Yes"}
 	for _, no := range []bool{false, true} {
 		asked, looks := 0, 0
-		g := &pressGuard{ask: func(label string) error {
+		g := &pressGuard{ask: func(n *platform.Node) error {
 			if asked++; no {
 				return errors.New("no")
 			}

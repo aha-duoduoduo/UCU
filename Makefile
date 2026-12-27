@@ -4,7 +4,7 @@
 GOARCH ?= arm64
 GOENV := GOARCH=$(GOARCH) GOFLAGS=-trimpath CGO_ENABLED=1 CC="clang -arch $(GOARCH)" CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" CGO_LDFLAGS="-mmacosx-version-min=14.0"
 
-.PHONY: build extension app icon test vet e2e install clean cursor-preview window-preview readme-window site-window window-preview-tool version windows windows-release windows-test windows-installer windows-tests-all
+.PHONY: build extension app icon test vet e2e install clean cursor-preview window-preview readme-window site-window window-preview-tool guide-preview version windows windows-release windows-test windows-installer windows-tests-all
 
 # UCU's identity: bundle identifier, browser host, extension key, command, team.
 include internal/identity/identity.env

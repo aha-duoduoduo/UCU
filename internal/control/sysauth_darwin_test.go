@@ -131,7 +131,7 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st := authState{owner: tc.owner, requesterPath: tc.path, requesterPID: tc.pid}
+			st := authState{requesterPath: tc.path, requesterPID: tc.pid}
 			for _, line := range tc.lines {
 				st.observe(line)
 			}
