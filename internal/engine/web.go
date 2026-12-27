@@ -146,6 +146,15 @@ func namesActiveTab(name string) bool {
 	return strings.EqualFold(name, "active") || strings.EqualFold(name, "current")
 }
 
+// lookedAtUnsure is said in place of the tab the user is looking at (ListedTab.Doubtful).
+func (e *Engine) lookedAtUnsure() error {
+	how := "browser_tabs lists the tabs; pass tab_id"
+	if e.inProgram() {
+		how = "tabs() lists the tabs; pass tab(id)"
+	}
+	return errors.New("another browser did not answer, and the user may be in that one, so which tab they are looking at is not certain. " + how + ", or try again in a moment")
+}
+
 // resolveTabName finds a tab id by exact tab id, title/URL substring, or "active"/"current",
 // matching the same ordering and privacy boundaries as browser_tabs.
 func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int, error) {
@@ -168,6 +177,9 @@ func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int
 	if namesActiveTab(name) {
 		for _, t := range tabs {
 			if t.Focused {
+				if t.Doubtful {
+					return 0, e.lookedAtUnsure()
+				}
 				if t.Origin == "" || e.siteRefused(session, t.Origin) {
 					if e.inProgram() {
 						return 0, errors.New("the active tab is not on an allowed web page; tabs() lists open tabs")

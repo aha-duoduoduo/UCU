@@ -22,12 +22,16 @@ func TestSeveralBrowsers(t *testing.T) {
 	opened := []string{}
 	mute := make(chan struct{})
 	hang := map[string]bool{}
+	awayA := 300
 	browser := func(name string, away int) func() {
 		return serveExtension(hub, name, func(command string, args json.RawMessage) map[string]any {
 			mu.Lock()
 			stuck := hang[name]
 			if command == "open" && !stuck {
 				opened = append(opened, name)
+			}
+			if name == "a" {
+				away = awayA
 			}
 			mu.Unlock()
 			if stuck {
@@ -67,6 +71,17 @@ func TestSeveralBrowsers(t *testing.T) {
 	tabs, silent, err = on(hub).Tabs("s")
 	if err != nil || len(tabs) != 1 || tabs[0].Title != "a" || !slices.Equal(silent, []string{"Chrome (profile 2)"}) || time.Since(start) > othersWait+5*time.Second {
 		t.Fatalf("with one silent: %+v, %v, %v in %v", tabs, silent, err, time.Since(start))
+	}
+	// The user may be in the one that did not answer, unless they are in the other right now:
+	// "the current tab" was then closed in a browser they had left minutes ago.
+	if !tabs[0].Doubtful {
+		t.Fatalf("%+v", tabs)
+	}
+	mu.Lock()
+	awayA = 0
+	mu.Unlock()
+	if tabs, _, err = on(hub).Tabs("s"); err != nil || !tabs[0].Focused || tabs[0].Doubtful {
+		t.Fatalf("in the one that answers: %+v, %v", tabs, err)
 	}
 	close(mute)
 	closeB()

@@ -303,7 +303,7 @@ func (c Calls) choose(among []string) (*link, error) {
 
 // Tabs lists every tab of every browser, marking those in the session's group there. Only one
 // is the tab the user is looking at: that of the browser they were in last. silent names the
-// browsers that did not answer.
+// browsers that did not answer: it may be one of those, unless the user is in the other now.
 func (c Calls) Tabs(session string) (tabs []ListedTab, silent []string, err error) {
 	type listing struct {
 		away
@@ -318,7 +318,8 @@ func (c Calls) Tabs(session string) (tabs []ListedTab, silent []string, err erro
 	if err != nil {
 		return nil, nil, err
 	}
-	last := slices.MinFunc(got, func(a, b heard[listing]) int { return cmp.Compare(a.got.seconds(), b.got.seconds()) }).link
+	latest := slices.MinFunc(got, func(a, b heard[listing]) int { return cmp.Compare(a.got.seconds(), b.got.seconds()) })
+	last, doubtful := latest.link, len(mute) > 0 && latest.got.seconds() > 0
 	for _, h := range got {
 		who := h.link.profile()
 		for _, t := range h.got.Tabs {
@@ -333,6 +334,7 @@ func (c Calls) Tabs(session string) (tabs []ListedTab, silent []string, err erro
 					t.Idle = s
 				}
 			}
+			t.Doubtful = t.Focused && doubtful
 			tabs = append(tabs, t)
 		}
 	}

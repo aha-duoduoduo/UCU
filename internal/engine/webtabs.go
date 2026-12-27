@@ -57,6 +57,9 @@ func (e *Engine) webTabs(session string, a webTabsArgs) Result {
 	}
 	if a.Active {
 		for _, tab := range tabs {
+			if tab.Doubtful {
+				return errorResult("%v", e.lookedAtUnsure())
+			}
 			if tab.Focused {
 				want(tab.Origin)
 			}
@@ -175,6 +178,8 @@ func sortByUse(tabs []browser.ListedTab) {
 // usedAgo says when the user last used a tab, "" when they never did.
 func usedAgo(t browser.ListedTab) string {
 	switch m := t.Idle / 60; {
+	case t.Doubtful:
+		return "the last one the user looked at, in the browsers that answered"
 	case t.Focused:
 		return "the tab the user is looking at"
 	case t.Idle < 0:
