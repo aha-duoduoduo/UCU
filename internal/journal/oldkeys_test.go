@@ -65,6 +65,34 @@ func TestOldKeysLeaveTheLog(t *testing.T) {
 	}
 }
 
+// Up to 0.5.0 the arguments of keys pressed in a page were kept without them, and the summary
+// named them.
+func TestPageKeysLeaveTheLog(t *testing.T) {
+	entry := func(tool, args, summary string) string {
+		return `{"time":"2026-12-20T10:00:00+08:00","session":"s","tool":"` + tool + `","args":` + args + `,"ok":true,"summary":"` + summary + `","ms":1}` + "\n"
+	}
+	one, more := `\u003c1 characters\u003e`, `Tab \u003c7 characters\u003e Return`
+	batch := `{"steps":[{"tool":"browser_key","args":{"tab_id":3,"key":"` + one + `"}},{"tool":"click","args":{"element":3}}]}`
+	old := entry("browser_key", `{"tab_id":3,"key":"`+one+`"}`, "Pressed h.") +
+		entry("browser_key", `{"tab_id":3,"key":"`+more+`"}`, "Pressed Tab h u n . e r 2 Return. A dialog opened.") +
+		entry("batch", batch, "1. browser_key: Pressed h.") + entry("batch", batch, "1. browser_key failed: Pressed h.")
+	want := entry("browser_key", `{"tab_id":3,"key":"`+one+`"}`, "Pressed "+one+".") +
+		entry("browser_key", `{"tab_id":3,"key":"`+more+`"}`, "Pressed "+more+".") +
+		entry("batch", batch, "1. browser_key: Pressed "+one+".") + entry("batch", batch, "1. browser_key failed: Pressed "+one+".")
+	same := entry("browser_key", `{"tab_id":3,"key":"Return"}`, "Pressed Return. A dialog opened.") +
+		entry("browser_key", `{"tab_id":3,"key":"`+one+`"}`, "Pressed "+one+". A dialog opened.") +
+		entry("browser_click", `{"tab_id":3}`, "Pressed h.")
+	dir := t.TempDir()
+	f := filepath.Join(dir, "actions.jsonl")
+	write(t, f, old+same)
+	if err := RemoveOldKeys([]string{f}, filepath.Join(dir, "recordings"), filepath.Join(dir, "done")); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, f); got != want+same {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want+same)
+	}
+}
+
 func TestOldKeysLeaveRecordings(t *testing.T) {
 	step := func(key, role, result string) string {
 		return `{"n":1,"time":"2026-12-12T10:00:00+08:00","tool":"press_key","args":{"app":"Safari","key":` + key + `},"mark":{"app":"a","name":"Safari","pid":1,"window":"W","role":"` + role + `","rx":1.5,"ry":2},"result":` + result + `,"image":"step-001.png"}` + "\n"

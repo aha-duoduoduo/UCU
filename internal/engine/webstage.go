@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ucu/internal/browser"
+	"ucu/internal/journal"
 	"ucu/internal/platform"
 )
 
@@ -256,6 +257,53 @@ func (e *Engine) webShot(session string, at browser.At, tab browser.TabNow) ([]b
 	}
 }
 
+// webKeyAsks asks the user about keys for a tab by its site, as before a click in it
+// (webConfirm): they may have let agents use the site and not the browser.
+func (e *Engine) webKeyAsks(session string, at browser.At, tab browser.TabNow, pid int, window uint32) *keyAsks {
+	pages := func(n *platform.Node) []string {
+		if n == nil || !n.Web {
+			return nil
+		}
+		return webURLsFor(pid, window, n.ID)
+	}
+	// While the user makes up their mind the tab may go back from its window (stageHold), and the
+	// page go on to another or give the focus to one embedded there, which they were not asked about.
+	still := func(n *platform.Node, was []string, agreed webAgreed, err error) error {
+		if err != nil || !agreed.asked {
+			return err
+		}
+		if _, win, err := e.stageTab(session, at); err != nil || win.ID != window {
+			return errors.New("the tab left its window while the user was asked, so no key was pressed after that; press them again")
+		}
+		now, err := e.web(session).Tab(at.TabID)
+		focus := focusedIn(pid, window)
+		if err != nil || now.URL != tab.URL || !slices.Equal(pages(n), was) || focus != nil && !slices.Equal(pages(focus), was) {
+			return errors.New("the page changed while the user was asked, so no key was pressed after that; read it again")
+		}
+		return nil
+	}
+	return &keyAsks{
+		button: func(n *platform.Node) error {
+			what := fmt.Sprintf("press %q in tab %d, on %s", clip(n.Label, 40), at.TabID, tab.URL)
+			in := pages(n)
+			key := fmt.Sprintf("key:%d\x00%s\x00%d\x00%s\x00%s\x00%s\x00%s", at.TabID, at.DocumentID, n.ID, n.Role, n.Sub, n.Label, strings.Join(append(slices.Clone(in), tab.URL), "|"))
+			agreed, err := e.webAskVerb(session, at, "press", n.Label, what, key)
+			return still(n, in, agreed, err)
+		},
+		page: func(n *platform.Node) error {
+			in := pages(n)
+			agreed, err := e.webAsk(session, at, "", "", "", slices.Concat([]string{tab.URL}, at.FrameURLs, in)...)
+			return still(n, in, agreed, err)
+		},
+		into: func(n *platform.Node) error {
+			if slices.ContainsFunc(pages(n), func(address string) bool { return e.siteRefused(session, address) }) {
+				return errors.New("the keyboard focus is in an embedded page the user keeps agents out of, so the key was not pressed. The rest of the page can be used: pass an element of it")
+			}
+			return nil
+		},
+	}
+}
+
 type webKeyArgs struct {
 	TabID   flexInt `json:"tab_id"`
 	Tab     flexTab `json:"tab"`
@@ -270,6 +318,7 @@ func (e *Engine) webKey(session string, a webKeyArgs) Result {
 		return errorResult("key is empty")
 	}
 	var secure bool
+	var partial string
 	r := e.webAct(session, webStep{tab: a.TabID, tabName: a.Tab, element: a.Element, kind: actScroll, act: func(web browser.Calls, at browser.At) (webDone, error) {
 		pid, win, err := e.stageTab(session, at)
 		if err != nil {
@@ -280,13 +329,24 @@ func (e *Engine) webKey(session string, a webKeyArgs) Result {
 				return webDone{}, err
 			}
 		}
-		pressed := e.pressKey(session, keyArgs{appArgs: appArgs{App: fmt.Sprint(pid), Window: fmt.Sprint(win.ID), Screenshot: new(false)}, Key: a.Key})
-		secure = pressed.secure
+		tab, err := web.Tab(at.TabID)
+		if err != nil {
+			return webDone{}, err
+		}
+		pressed := e.pressKey(session, keyArgs{appArgs: appArgs{App: fmt.Sprint(pid), Window: fmt.Sprint(win.ID), Screenshot: new(false)}, Key: a.Key, asks: e.webKeyAsks(session, at, tab, pid, win.ID)})
+		secure, partial = pressed.secure, pressed.Partial
 		if pressed.IsError {
 			return webDone{}, errors.New(pressed.Text)
 		}
-		return webDone{note: fmt.Sprintf("Pressed %s.", a.Key)}, nil
+		note := fmt.Sprintf("Pressed %s.", journal.Keys(a.Key))
+		if partial != "" {
+			note += " " + partial + "."
+		}
+		return webDone{note: note}, nil
 	}})
 	r.secure = r.secure || secure
+	if !r.IsError {
+		r.Partial = partial
+	}
 	return r
 }

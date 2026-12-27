@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ucu/internal/browser"
+	"ucu/internal/journal"
 	"ucu/internal/platform"
 )
 
@@ -281,7 +282,7 @@ func (p *program) onPage(op string, a programArgs) (any, error) {
 		_, err := p.call("browser_read", map[string]any{"tab_id": tab, "screenshot": true, "max_chars": 1000}, "")
 		return nil, err
 	case "press":
-		extra, what := map[string]any{"key": a.Value}, "press "+a.Value
+		extra, what := map[string]any{"key": a.Value}, "press "+journal.Keys(a.Value)
 		if a.Target != nil {
 			n, err := one(a.Target, "")
 			if err != nil {

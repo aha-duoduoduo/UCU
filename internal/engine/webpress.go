@@ -250,8 +250,10 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 			return "", false, err
 		}
 	} else {
-		var err error
-		before, err = web.Show(at)
+		err := e.mayTurnTab(web, at, w.mode)
+		if err == nil {
+			before, err = web.Show(at)
+		}
 		if err != nil {
 			return "", false, err
 		}
@@ -376,6 +378,24 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 }
 
 func (w webPress) moves() bool { return w.to != 0 || w.dx != 0 || w.dy != 0 }
+
+// mayTurnTab is asked before a press has the tab's window turn to the tab: what the user types
+// there would go into the page it turns to. A press in the foreground waits until they pause.
+func (e *Engine) mayTurnTab(web browser.Calls, at browser.At, mode webMode) error {
+	now, err := web.Tab(at.TabID) // the user may have turned to another since, as while they were asked
+	if err != nil || now.Active {
+		return err
+	}
+	pid := e.Browser.PIDOf(at.TabID)
+	v := tabWindow(at.TabID, pid, now.Window)
+	if mode == modeWindow && (userLooksAt(pid, v) || v.win.ID == 0 && inFront(pid)) {
+		return fmt.Errorf("the user is looking at another tab of this window, or may be, so nothing was pressed. Use mode=page, try again when they are elsewhere, or use mode=foreground, which waits until they pause")
+	}
+	if mode == modeForeground {
+		return yieldToUser(pid, browserAppOf(e, at.TabID).Name)
+	}
+	return nil
+}
 
 // browserTarget is the browser's window the extension describes, as a target for input.
 func browserTarget(pid int, v browserView) (target, error) {

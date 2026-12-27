@@ -148,6 +148,15 @@ func notNamed(t target, n *platform.Node) map[uint32]bool {
 type keyArgs struct {
 	appArgs
 	Key string `json:"key"`
+
+	asks *keyAsks // for keys that go to a browser's tab
+}
+
+// keyAsks asks the user before keys, in place of confirmRisky and confirmPayment for the app:
+// about the button one is to press, and about the page n is in. into refuses keys for a page the
+// user keeps agents out of, which a key before may have moved the focus to.
+type keyAsks struct {
+	button, page, into func(n *platform.Node) error
 }
 
 func (e *Engine) pressKey(session string, a keyArgs) (result Result) {
@@ -182,6 +191,10 @@ func (e *Engine) pressKey(session string, a keyArgs) (result Result) {
 	focused := platform.AXFocused(t.app.PID, t.win.ID)
 	t.presses = e.guardPresses(session, t, focused)
 	t.presses.all = keymap["a"].Code
+	askPage := func(n *platform.Node) error { return e.confirmPayment(session, t, n) }
+	if a.asks != nil {
+		t.presses.askNode, t.presses.into, askPage = a.asks.button, a.asks.into, a.asks.page
+	}
 	defer func() { result.secure = t.presses.secure || secret(focused) }()
 	if err := t.presses.prepare(combos[0].Code); err != nil { // before the app comes forward for it
 		return errorResult("%v", err)
@@ -193,7 +206,7 @@ func (e *Engine) pressKey(session string, a keyArgs) (result Result) {
 	if in == nil && platform.Chromium(t.app.PID) { // Return may still send the page's form
 		in = pageOf(t)
 	}
-	if err := e.confirmPayment(session, t, in); err != nil {
+	if err := askPage(in); err != nil {
 		return errorResult("%v", err)
 	}
 	beside, err := e.takeFront(t, &a.appArgs, focusNeed{what: "A key here"})

@@ -200,6 +200,8 @@ func (e *Engine) webAskVerb(session string, at browser.At, verb, name, what, sco
 			title = l10n.F("About to drag “%[2]s” in %[1]s", s.name(), label)
 		case "drag to":
 			title = l10n.F("About to drag to “%[2]s” in %[1]s", s.name(), label)
+		case "press":
+			title = l10n.F("About to press “%[2]s” in %[1]s", s.name(), label)
 		default:
 			title = l10n.F("About to click “%[2]s” in %[1]s", s.name(), label)
 		}

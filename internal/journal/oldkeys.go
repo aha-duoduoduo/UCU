@@ -14,7 +14,8 @@ import (
 
 // Up to 0.2.5 the log kept every key an agent pressed, and with it a password sent one key at a
 // time; a recording kept those it did not know to be for a password field, and named all of them
-// in its results. RemoveOldKeys takes them out of what is there already.
+// in its results. Up to 0.5.0 the log still named those pressed in a page (browser_key) in its
+// summaries. RemoveOldKeys takes them out of what is there already.
 
 // RemoveOldKeys rewrites the log files and the recordings under dir without the keys that type
 // characters, once: done is left behind when all of it worked, and the next start tries again
@@ -102,7 +103,53 @@ func rewrite(path string, change func([]byte) []byte) error {
 
 // logLine is a line of the log without the keys.
 func logLine(line []byte) []byte {
-	return editStrings(line, func(string) bool { return true }, "summary")
+	return pageKeys(editStrings(line, func(string) bool { return true }, "summary"))
+}
+
+// pagePressed begins the summary of keys pressed in a page, also of a batch that began with them;
+// "failed" when the page could not be read after them.
+var pagePressed = regexp.MustCompile(`^(?:1\. browser_key(?: failed)?: )?Pressed `)
+
+// pageKeys is a line on keys pressed in a page without them. Only its arguments were kept
+// without them, so nothing tells where they end in the summary: the rest of it goes as well.
+func pageKeys(line []byte) []byte {
+	var e struct {
+		Tool string
+		Args struct {
+			Key   string
+			Steps []struct {
+				Tool string
+				Args struct{ Key string }
+			}
+		}
+		Summary string
+	}
+	if json.Unmarshal(line, &e) != nil {
+		return line
+	}
+	keys := e.Args.Key
+	if e.Tool == "batch" && len(e.Args.Steps) > 0 && e.Args.Steps[0].Tool == "browser_key" {
+		keys = e.Args.Steps[0].Args.Key
+	} else if e.Tool != "browser_key" {
+		return line
+	}
+	began := pagePressed.FindString(e.Summary)
+	if began == "" || !KeysRemoved(keys) || strings.HasPrefix(e.Summary, began+keys+".") {
+		return line
+	}
+	return editSummary(line, began+keys+".")
+}
+
+// editSummary replaces a line's summary; all else stays byte for byte.
+func editSummary(line []byte, now string) []byte {
+	out := line
+	_ = eachString(line, func(path []string, from, to int, _ string) {
+		if len(path) == 1 && path[0] == "summary" {
+			text, _ := json.Marshal(now)
+			out = slices.Concat(line[:from], text, line[to:])
+		}
+	})
+	return out
 }
 
 // textRoles are fields that tell they are for text, and not for a password.

@@ -1848,3 +1848,87 @@ func TestProgramDuplicateTabScrollAndRebindByID(t *testing.T) {
 		t.Fatalf("expected scroll/hover/tab(11).close to work while a.close refused, got:\n%s", res.Text)
 	}
 }
+
+// Keys for a tab are asked about by its site: with the site allowed and the browser not, 0.5.0
+// showed the user nothing and told the agent that they no longer let it use the browser.
+func TestKeysInATabAreAskedByItsSite(t *testing.T) {
+	origRisky, origApp, origURLs := askRisky, browserAppOf, webURLsOf
+	t.Cleanup(func() { askRisky, browserAppOf, webURLsOf = origRisky, origApp, origURLs })
+	chrome := platform.App{Name: "Chrome", BundleID: "com.google.Chrome"}
+	browserAppOf = func(*Engine, int) platform.App { return chrome }
+	webURLsOf = func(int, uint32, int) []string { return []string{"https://shop.example/cart"} }
+	var asked []control.RiskyScope
+	askRisky = func(_ *control.Controller, _ context.Context, _, _, _, _, _ string, scope control.RiskyScope, _ control.Aside) error {
+		asked = append(asked, scope)
+		return errors.New("no")
+	}
+	e := New(withRules(t, rulesJSON(t, []string{"site:https://shop.example"}, []string{chrome.BundleID, "site:https://kept.example"}, true)))
+	at := browser.At{TabID: 3, ExpectOrigin: "https://shop.example"}
+	asks := e.webKeyAsks("s", at, browser.TabNow{Tab: browser.Tab{ID: 3, URL: "https://shop.example/cart"}}, 1, 7)
+	if err := asks.button(&platform.Node{ID: 5, Role: "AXButton", Label: "Search", Web: true}); err != nil || len(asked) > 0 {
+		t.Fatalf("a button that does nothing hard to undo: %v, %v", err, asked)
+	}
+	if err := asks.page(nil); err != nil {
+		t.Fatalf("a page that is not for paying: %v", err)
+	}
+	if err := asks.button(&platform.Node{ID: 5, Role: "AXButton", Label: "Delete", Web: true}); err == nil || len(asked) != 1 || !slices.Equal(asked[0].Subjects, []string{"site:https://shop.example"}) {
+		t.Fatalf("asked about %+v, %v", asked, err)
+	}
+	if err := asks.into(&platform.Node{ID: 6, Role: "AXTextField", Web: true}); err != nil {
+		t.Fatalf("a field of the page itself: %v", err)
+	}
+	// Tab may have taken the focus into a page embedded there that the user shut agents out of.
+	webURLsOf = func(int, uint32, int) []string {
+		return []string{"https://kept.example/box", "https://shop.example/cart"}
+	}
+	if err := asks.into(&platform.Node{ID: 8, Role: "AXTextField", Web: true}); err == nil || strings.Contains(err.Error(), "kept.example") {
+		t.Fatalf("a field of a site shut to agents: %v", err)
+	}
+}
+
+// A program that may add what a list does not have must not take one that is still coming for
+// empty: 0.5.0 answered false and [] for a page that loaded for more than 10 s. A search says so.
+func TestNothingFoundWhileThePageLoads(t *testing.T) {
+	e := New(withRules(t, `{"allow": ["site:https://shop.example"], "confirm_risky": false}`))
+	e.cursor = false
+	loading, items := true, []map[string]any{}
+	fakeExtension(t, e.Browser, func(command string) map[string]any {
+		switch command {
+		case "tab":
+			return map[string]any{"tabId": 3, "url": "https://shop.example/", "origin": "https://shop.example"}
+		case "elements":
+			return map[string]any{"loading": loading, "items": items}
+		case "rows":
+			return map[string]any{"loading": loading, "rows": []any{}}
+		case "find":
+			return map[string]any{"loading": loading, "totalLines": 5}
+		}
+		return map[string]any{"done": true}
+	})
+	run := func(code string) Result {
+		args, _ := json.Marshal(map[string]string{"code": "const t = tab(3); return " + code})
+		return e.Call("s", "test", "run_script", args)
+	}
+	for _, code := range []string{`t.exists("Zhou")`, `t.elements()`, `t.rows()`} {
+		if r := run(code); !r.IsError || !strings.Contains(r.Text, "not loaded whole") {
+			t.Errorf("%s while the page loads: %s", code, r.Text)
+		}
+	}
+	find := func() string {
+		return e.Call("s", "test", "browser_find", json.RawMessage(`{"tab_id":3,"text":"Zhou"}`)).Text
+	}
+	if text := find(); !strings.Contains(text, "still loading") {
+		t.Error(text)
+	}
+	items = []map[string]any{{"id": 1, "role": "button", "name": "Zhou"}}
+	if r := run(`t.exists("Zhou")`); r.IsError || !strings.Contains(r.Text, "Returned: true") {
+		t.Errorf("found already: %s", r.Text)
+	}
+	loading, items = false, nil
+	if r := run(`[t.exists("Zhou"), t.rows().length]`); r.IsError || !strings.Contains(r.Text, "[false,0]") {
+		t.Errorf("loaded: %s", r.Text)
+	}
+	if text := find(); strings.Contains(text, "loading") {
+		t.Error(text)
+	}
+}

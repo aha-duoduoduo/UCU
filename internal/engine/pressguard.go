@@ -16,6 +16,7 @@ type pressGuard struct {
 	t       target
 	ask     func(label string) error        // of the user, where the button's name calls for it
 	askNode func(node *platform.Node) error // when set, passes the full focused button to confirmRisky
+	into    func(node *platform.Node) error // when set, asked before a key goes to what has the focus
 	at     *platform.Node           // what has the focus, as last read
 	asked  string                   // the button last asked about
 	secure bool
@@ -162,6 +163,11 @@ func (g *pressGuard) prepare(code int) error {
 	g.awaits = false
 	if g.locked == nil && secret(g.at) {
 		g.locked, g.secure = g.at, true
+	}
+	if g.into != nil && code != platform.KeyTab { // Tab only takes the focus on, and out again
+		if err := g.into(g.typing()); err != nil {
+			return err
+		}
 	}
 	if !pressesButton(code) {
 		return nil

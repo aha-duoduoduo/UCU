@@ -427,6 +427,12 @@ func noteShown(by string, tab browser.TabNow, pid, before int) {
 	webShown.of[by] = append(webShown.of[by], shownWindow{pid, tab.WindowID, before, []int{tab.ID}})
 }
 
+// userLooksAt is whether a browser's window is the one the user is in: it is not turned to
+// another tab, which would get what they type.
+func userLooksAt(pid int, v browserView) bool {
+	return v.win.ID != 0 && inFront(pid) && frontWindow(pid) == v.win.ID
+}
+
 type webShowArgs struct {
 	TabID flexInt `json:"tab_id"`
 	Tab   flexTab `json:"tab"`
@@ -456,7 +462,7 @@ func (e *Engine) webShow(session string, a webShowArgs) Result {
 		return notFound
 	}
 	if !tab.Active {
-		if v.win.ID != 0 && inFront(pid) && frontWindow(pid) == v.win.ID {
+		if userLooksAt(pid, v) {
 			return errorResult("the user is looking at another tab of this window, so it was left as it is. Go on with the page tools, try again when they are elsewhere, or ask them to show tab %d", at.TabID)
 		}
 		before, err := e.web(session).Show(at)

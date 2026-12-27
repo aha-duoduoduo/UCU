@@ -192,7 +192,7 @@ func Serve(app bool) error {
 	d.eng.Browser.WatchExtension(control.Home(), version.Build, d.ctl.SetExtensionOutdated)
 	d.ctl.OnPause(d.cancelBrowserSetup)
 	// Before any call is answered: nothing else writes these files.
-	if err := journal.RemoveOldKeys(journal.LogFiles(LogPath()), recordings(), filepath.Join(Dir(), "keys-removed")); err != nil {
+	if err := journal.RemoveOldKeys(journal.LogFiles(LogPath()), recordings(), filepath.Join(Dir(), "page-keys-removed")); err != nil {
 		log.Printf("typed keys are still in older logs or recordings, and the next start tries again: %v", err)
 	}
 	d.eng.Journal = journal.Open(LogPath())
