@@ -62,28 +62,14 @@ LangString UninstallIncomplete ${LANG_SIMPCHINESE} "部分 UCU 文件仍在使�
 ; agents keep their MCP server running, and Chrome the host of the extension. During install
 ; the renamed file stays in $INSTDIR (guaranteed same drive) under the ucu-replaced- prefix
 ; and is deleted once nothing runs it: here, or when the daemon next starts (cmd/ucu/replaced.go).
-; If a later rename fails, the previously moved file is renamed back before aborting.
-!macro MoveAwayInstall FILE BACKUP_VAR ROLLBACK_ORIG ROLLBACK_BACKUP
-  StrCpy ${BACKUP_VAR} ""
+; Failure jumps to swap_rollback so every already-moved file is restored and verified in one place.
+!macro MoveAwayInstall FILE BACKUP_VAR
   ${If} ${FileExists} "${FILE}"
-    !insertmacro PickBackupPath "$INSTDIR" ${BACKUP_VAR}
+    !insertmacro PickBackupPath "$INSTDIR" $0
     ClearErrors
-    Rename "${FILE}" "${BACKUP_VAR}"
-    ${If} ${Errors}
-      StrCpy ${BACKUP_VAR} ""
-      ${If} "${ROLLBACK_ORIG}" != ""
-        ${If} "${ROLLBACK_BACKUP}" != ""
-          Rename "${ROLLBACK_BACKUP}" "${ROLLBACK_ORIG}"
-        ${EndIf}
-      ${EndIf}
-      SetOutPath "$INSTDIR"
-      RMDir /r "$INSTDIR\.new"
-      Delete "$INSTDIR\.updating"
-      ${IfNot} ${Silent}
-        MessageBox MB_OK|MB_ICONEXCLAMATION "$(FileInUse)"
-      ${EndIf}
-      Abort
-    ${EndIf}
+    Rename "${FILE}" "$0"
+    IfErrors swap_rollback
+    StrCpy ${BACKUP_VAR} "$0"
   ${EndIf}
 !macroend
 
@@ -160,16 +146,24 @@ Section
     ${EndIf}
     Abort
   ${EndIf}
-  !insertmacro MoveAwayInstall "$INSTDIR\bin\ucu.exe" $R0 "" ""
-  !insertmacro MoveAwayInstall "$INSTDIR\UCU.exe" $R1 "$INSTDIR\bin\ucu.exe" "$R0"
+  ; Initialize all backup slots before moving any file or directory so every failure below
+  ; jumps to swap_rollback and restores and verifies all previously moved items in one place.
+  RMDir /r "$INSTDIR\.old-ext"
+  RMDir /r "$INSTDIR\.old-l10n"
+  StrCpy $R0 ""
+  StrCpy $R1 ""
+  StrCpy $R2 ""
+  StrCpy $R3 ""
+  StrCpy $R5 "$(FileInUse)"
+  StrCpy $R6 0
+
+  !insertmacro MoveAwayInstall "$INSTDIR\bin\ucu.exe" $R0
+  !insertmacro MoveAwayInstall "$INSTDIR\UCU.exe" $R1
 
   ; Swap directories and executables on the same volume. Every Rename checks IfErrors
   ; immediately and jumps to swap_rollback so an earlier failure can never be cleared by a
   ; later check and fall through to cleanup.
-  RMDir /r "$INSTDIR\.old-ext"
-  RMDir /r "$INSTDIR\.old-l10n"
-  StrCpy $R2 ""
-  StrCpy $R3 ""
+  StrCpy $R5 "$(InstallFailed)"
   ${If} ${FileExists} "$INSTDIR\chrome-extension\*.*"
     ClearErrors
     Rename "$INSTDIR\chrome-extension" "$INSTDIR\.old-ext"
@@ -187,12 +181,16 @@ Section
   ClearErrors
   Rename "$INSTDIR\.new\UCU.exe" "$INSTDIR\UCU.exe"
   IfErrors swap_rollback
+  StrCpy $R6 1
   Rename "$INSTDIR\.new\bin\ucu.exe" "$INSTDIR\bin\ucu.exe"
   IfErrors swap_rollback
+  StrCpy $R6 2
   Rename "$INSTDIR\.new\chrome-extension" "$INSTDIR\chrome-extension"
   IfErrors swap_rollback
+  StrCpy $R6 3
   Rename "$INSTDIR\.new\l10n" "$INSTDIR\l10n"
   IfErrors swap_rollback
+  StrCpy $R6 4
   Goto swap_ok
 
 swap_rollback:
@@ -204,12 +202,24 @@ swap_rollback:
     ${If} ${Errors}
       StrCpy $R4 0
     ${EndIf}
+  ${ElseIf} $R6 >= 2
+    ClearErrors
+    Delete "$INSTDIR\bin\ucu.exe"
+    ${If} ${FileExists} "$INSTDIR\bin\ucu.exe"
+      StrCpy $R4 0
+    ${EndIf}
   ${EndIf}
   ${If} $R1 != ""
     Delete "$INSTDIR\UCU.exe"
     ClearErrors
     Rename "$R1" "$INSTDIR\UCU.exe"
     ${If} ${Errors}
+      StrCpy $R4 0
+    ${EndIf}
+  ${ElseIf} $R6 >= 1
+    ClearErrors
+    Delete "$INSTDIR\UCU.exe"
+    ${If} ${FileExists} "$INSTDIR\UCU.exe"
       StrCpy $R4 0
     ${EndIf}
   ${EndIf}
@@ -220,6 +230,12 @@ swap_rollback:
     ${If} ${Errors}
       StrCpy $R4 0
     ${EndIf}
+  ${ElseIf} $R6 >= 3
+    ClearErrors
+    RMDir /r "$INSTDIR\chrome-extension"
+    ${If} ${FileExists} "$INSTDIR\chrome-extension"
+      StrCpy $R4 0
+    ${EndIf}
   ${EndIf}
   ${If} $R3 != ""
     RMDir /r "$INSTDIR\l10n"
@@ -228,13 +244,19 @@ swap_rollback:
     ${If} ${Errors}
       StrCpy $R4 0
     ${EndIf}
+  ${ElseIf} $R6 >= 4
+    ClearErrors
+    RMDir /r "$INSTDIR\l10n"
+    ${If} ${FileExists} "$INSTDIR\l10n"
+      StrCpy $R4 0
+    ${EndIf}
   ${EndIf}
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\.new"
   Delete "$INSTDIR\.updating"
   ${IfNot} ${Silent}
     ${If} $R4 == 1
-      MessageBox MB_OK|MB_ICONEXCLAMATION "$(InstallFailed)"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$R5"
     ${Else}
       MessageBox MB_OK|MB_ICONEXCLAMATION "$(ReplaceFailed)"
     ${EndIf}
