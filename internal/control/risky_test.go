@@ -638,3 +638,67 @@ func TestConfirmPaymentScopedSingleUseAcrossConcurrentWaiters(t *testing.T) {
 		}
 	}
 }
+
+// The user came back to a card that waits for their answer, and the agent tried the action
+// again: a 2-second countdown beside the card went ahead while they were reading it, and
+// Cancel on the card did not stop it.
+func TestRetryWaitsForOpenCardOnceUserIsBack(t *testing.T) {
+	for _, answer := range []string{"cancel", "run"} {
+		t.Run(answer, func(t *testing.T) {
+			b := fakeBanners(t)
+			oldIdle, oldWait := userIdle, callWait
+			t.Cleanup(func() { userIdle, callWait = oldIdle, oldWait })
+			callWait = 10 * time.Millisecond
+			userIdle = func() float64 { return awayAfter.Seconds() + 30 }
+
+			c := New()
+			const appID = "com.example.mail"
+			c.statusAction("allow", appID)
+			sub := c.Subscribe(nil)
+			defer c.Unsubscribe(sub)
+			nextEventOf(t, sub, "snapshot")
+			ask := func(key string) chan error {
+				done := make(chan error, 1)
+				scope := RiskyScope{Subjects: []string{appID}, Key: key, Places: []string{"app:" + appID + ":101"}}
+				go func() {
+					done <- c.ConfirmRisky(context.Background(), "s1", "test", "About to click “Send” in Mail", `click "Send"`, "/Applications/Mail.app", scope, nil)
+				}()
+				return done
+			}
+			first := ask("send")
+			opened := nextEventOf(t, sub, "request.opened")
+			b.next(t)
+			if err := returned(t, first, "first call"); err == nil {
+				t.Fatal("went ahead without an answer")
+			}
+
+			// An answer given just as the retry looks whether the user is there counts too.
+			userIdle = func() float64 {
+				_ = c.Respond(Answer{ID: opened.Request.ID, Action: answer})
+				return 0
+			}
+			again := ask("send")
+			select {
+			case <-b.shown:
+				t.Fatal("a countdown was shown beside the open card")
+			case err := <-again:
+				t.Fatalf("the retry did not wait for the card: %v", err)
+			case <-time.After(300 * time.Millisecond):
+			}
+			if err := c.Respond(Answer{ID: opened.Request.ID, Action: answer}); err != nil {
+				t.Fatal(err)
+			}
+			if err := returned(t, again, "retry"); (err == nil) != (answer == "run") {
+				t.Fatalf("after %s the retry returned %v", answer, err)
+			}
+
+			// Another action, and this one once answered, have their countdown as before.
+			userIdle = func() float64 { return 0 }
+			for _, key := range []string{"other", "send"} {
+				done := ask(key)
+				hidePrompt(b.next(t))
+				_ = returned(t, done, "countdown for "+key)
+			}
+		})
+	}
+}

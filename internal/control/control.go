@@ -539,9 +539,10 @@ func (c *Controller) InvalidateRisky(places ...string) {
 // ConfirmRisky shows what is about to happen (title, in the user's words; what, in the
 // agent's) with a 2-second countdown the user can cancel; the action goes ahead when the
 // countdown ends. Someone who has left cannot cancel in 2 seconds, so while they are away
-// and a subscriber may reach them it waits for an answer. A go-ahead lets the same action
-// of the same session in the same app target through once, also when it came after the call
-// returned, unless the app/site was denied or the window/tab mutated meanwhile.
+// and a subscriber may reach them it waits for an answer, also once they are back. A
+// go-ahead lets the same action of the same session in the same app target through once,
+// also when it came after the call returned, unless the app/site was denied or the
+// window/tab mutated meanwhile.
 func (c *Controller) ConfirmRisky(ctx context.Context, session, client, title, what, appPath string, scope RiskyScope, aside Aside) error {
 	scopeKey := scope.Key
 	if scopeKey == "" {
@@ -561,51 +562,60 @@ func (c *Controller) ConfirmRisky(ctx context.Context, session, client, title, w
 	g, had := c.once[key]
 	allowed := had && time.Since(g.at) < 10*time.Minute
 	delete(c.once, key)
+	// A card still open for this very action is waited for, though the user is back: a
+	// countdown beside it would go ahead while they read the card, and past their Cancel.
+	// It is joined under the lock that looked for their go-ahead, or an answer given in
+	// between would be missed.
+	var r *pending
+	rejoined := false
+	if on && !allowed && c.asking[key] != nil {
+		r, rejoined = c.ask(key, nil)
+	}
 	c.mu.Unlock()
 	if !on || allowed {
 		return nil
 	}
-	// Away takes no input for a while, and a subscriber for this agent: the first is cheap
-	// to know, the second needs the process chain.
-	var origin Origin
-	var env map[string]string
-	idle := userIdle() > awayAfter.Seconds()
-	if idle {
-		origin, env = c.originFor(session)
-	}
-	c.mu.Lock()
-	c.reload()
-	if len(subjects) > 0 && !c.subjectsAllowed(session, subjects) {
-		err := c.deniedErr(subjects)
-		c.mu.Unlock()
-		return err
-	}
-	away := idle && c.covered(env)
 	places := slices.Clone(scope.Places)
-	startSeq := c.placeSnapshot(places)
-	var r *pending
-	rejoined := false
-	if away {
-		r, rejoined = c.ask(key, func() *pending {
-			return c.open(prompt{
-				kind: "dangerous_action", session: session, subjects: subjects, places: places,
-				origin: &origin, env: env,
-				icon: "exclamationmark.triangle.fill", tint: "yellow", badge: appPath,
-				def: 1, timeout: 2 * time.Minute, outlives: true,
-				title: title, message: l10n.F("%s started this and is waiting for you.", Display(client)),
-				buttons: []button{{id: "cancel", label: l10n.T("Cancel")}, {id: "run", label: l10n.T("Go Ahead"), style: "destructive"}},
-				apply: func(choice int) (int, error) {
-					if choice == 1 && (len(subjects) == 0 || c.subjectsAllowed(session, subjects)) {
-						c.once[key] = grant{at: time.Now(), session: session, subjects: subjects, places: places}
-					}
-					return choice, nil
-				},
+	var startSeq map[string]uint64
+	if r == nil {
+		// Away takes no input for a while, and a subscriber for this agent: the first is cheap
+		// to know, the second needs the process chain.
+		var origin Origin
+		var env map[string]string
+		idle := userIdle() > awayAfter.Seconds()
+		if idle {
+			origin, env = c.originFor(session)
+		}
+		c.mu.Lock()
+		c.reload()
+		if len(subjects) > 0 && !c.subjectsAllowed(session, subjects) {
+			err := c.deniedErr(subjects)
+			c.mu.Unlock()
+			return err
+		}
+		startSeq = c.placeSnapshot(places)
+		if c.asking[key] != nil || idle && c.covered(env) {
+			r, rejoined = c.ask(key, func() *pending {
+				return c.open(prompt{
+					kind: "dangerous_action", session: session, subjects: subjects, places: places,
+					origin: &origin, env: env,
+					icon: "exclamationmark.triangle.fill", tint: "yellow", badge: appPath,
+					def: 1, timeout: 2 * time.Minute, outlives: true,
+					title: title, message: l10n.F("%s started this and is waiting for you.", Display(client)),
+					buttons: []button{{id: "cancel", label: l10n.T("Cancel")}, {id: "run", label: l10n.T("Go Ahead"), style: "destructive"}},
+					apply: func(choice int) (int, error) {
+						if choice == 1 && (len(subjects) == 0 || c.subjectsAllowed(session, subjects)) {
+							c.once[key] = grant{at: time.Now(), session: session, subjects: subjects, places: places}
+						}
+						return choice, nil
+					},
+				})
 			})
-		})
+		}
+		c.mu.Unlock()
 	}
-	c.mu.Unlock()
 	cancelled := fmt.Errorf("the user cancelled: %s. Do not retry it; ask them in the conversation what to do instead", what)
-	if away {
+	if r != nil {
 		unchanged, err := c.waitAside(ctx, r, rejoined, what, aside)
 		if err != nil {
 			if ctx.Err() != nil {
