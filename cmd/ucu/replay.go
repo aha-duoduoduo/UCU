@@ -136,6 +136,10 @@ func replay(args []string) int {
 			fmt.Printf("%3d %-14s uncertain when recorded. Check and complete it manually before resuming with: ucu replay %s --from %d\n", s.N, s.Tool, args[0], s.N+1)
 			return 1
 		}
+		if s.DropUnrecorded() {
+			fmt.Printf("%3d %-14s this recording does not say which window the drag went into, so it is not replayed. Drag it yourself, then resume with: ucu replay %s --from %d\nTo have it replayed, record the steps again.\n", s.N, s.Tool, args[0], s.N+1)
+			return 1
+		}
 		tool, a, err := planStep(&c, s)
 		if err != nil {
 			fmt.Printf("%3d %-14s could not find its target: %v\nresume with: ucu replay %s --from %d\n", s.N, s.Tool, err, args[0], s.N)

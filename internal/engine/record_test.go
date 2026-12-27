@@ -142,3 +142,26 @@ func TestConcurrentStartRecordingSameNameKeepsActiveDir(t *testing.T) {
 		}
 	}
 }
+
+// Recordings made up to 0.5.0 do not say which window a drag into another one went into.
+// Replayed into the front one, a file landed in another folder and was reported as done.
+func TestOldDragBetweenWindowsIsNotReplayed(t *testing.T) {
+	const from = `"mark":{"app":"com.apple.finder","name":"Finder","pid":7,"window":"Pictures","window_id":3,"rx":0,"ry":0`
+	for line, want := range map[string]bool{
+		`{"tool":"drag","args":{"app":"Finder","from_x":1,"from_y":2,"to_app":"Finder","to_x":3,"to_y":4},` + from + `}}`:                                                                              true,
+		`{"tool":"drag","args":{"app":"Finder","from_element":1,"to_window":"9","to_element":5},` + from + `,"to":{"app":"","role":"AXRow","label":"a","rx":1,"ry":1}}}`:                               true,
+		`{"tool":"drag","args":{"app":"Finder","from_x":1,"from_y":2,"to_app":"Finder","to_x":3,"to_y":4}}`:                                                                                            true,
+		`{"tool":"drag","args":{"app":"Finder","from_x":1,"from_y":2,"to_app":"Finder","to_x":3,"to_y":4},` + from + `,"to":{"app":"com.apple.finder","window":"Trips","window_id":9,"rx":0,"ry":0}}}`: false,
+		`{"tool":"drag","args":{"app":"Finder","from_x":1,"from_y":2,"to_app":"desktop","to_x":3,"to_y":4},` + from + `}}`:                                                                             false,
+		`{"tool":"drag","args":{"app":"Finder","from_element":1,"to_element":5},` + from + `,"to":{"app":"","role":"AXRow","label":"a","rx":1,"ry":1}}}`:                                               false,
+		`{"tool":"click","args":{"app":"Finder","element":5},` + from + `}}`:                                                                                                                           false,
+	} {
+		var s Step
+		if err := json.Unmarshal([]byte(line), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.DropUnrecorded() != want {
+			t.Errorf("DropUnrecorded = %v for %s", !want, line)
+		}
+	}
+}

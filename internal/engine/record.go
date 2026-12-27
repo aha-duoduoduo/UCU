@@ -60,6 +60,14 @@ type Step struct {
 	Image   string          `json:"image,omitempty"`
 }
 
+// DropUnrecorded reports a drag into another window whose recording does not say which
+// window that was, as those made up to 0.5.0: the one in front now may be another folder.
+func (s Step) DropUnrecorded() bool {
+	var a dragArgs
+	return s.Tool == "drag" && json.Unmarshal(s.Args, &a) == nil && a.isCrossWindow() && !isDesktop(a.ToApp) &&
+		(s.Mark == nil || s.Mark.To == nil || s.Mark.To.App == "")
+}
+
 type recorder struct {
 	mu      sync.Mutex
 	dir     string
