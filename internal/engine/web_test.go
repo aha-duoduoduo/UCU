@@ -925,9 +925,14 @@ func TestWebPressWindowAndForegroundCancelBeforeReleaseWhenDropChanges(t *testin
 		return nil
 	}
 
-	for _, mode := range []webMode{modeWindow, modeForeground} {
-		t.Run(map[webMode]string{modeWindow: "window", modeForeground: "foreground"}[mode], func(t *testing.T) {
-			ctl := withRules(t, `{"allow": ["site:https://shop.example"], "confirm_risky": true}`)
+	for _, c := range []struct {
+		name string
+		mode webMode
+		site bool // what is swapped is the site of the page embedded there
+	}{{"window", modeWindow, false}, {"foreground", modeForeground, false}, {"window, another site", modeWindow, true}, {"foreground, another site", modeForeground, true}} {
+		mode := c.mode
+		t.Run(c.name, func(t *testing.T) {
+			ctl := withRules(t, `{"allow": ["site:https://shop.example", "site:https://news.example"], "deny": ["site:https://refused.example"], "confirm_risky": true}`)
 			e := New(ctl)
 			e.cursor = false
 			e.Browser = browser.NewHub()
@@ -952,7 +957,10 @@ func TestWebPressWindowAndForegroundCancelBeforeReleaseWhenDropChanges(t *testin
 						"name": "Delete", "url": "https://shop.example/list", "kind": "button",
 						"to": "https://shop.example/del/1", "about": "Row A", "dropId": 1,
 					}
-					if isSwapped {
+					site := "https://news.example"
+					if isSwapped && c.site {
+						site = "https://refused.example"
+					} else if isSwapped {
 						drop = map[string]any{
 							"name": "Delete", "url": "https://shop.example/list", "kind": "button",
 							"to": "https://shop.example/del/2", "about": "Row B", "dropId": 2,
@@ -965,7 +973,7 @@ func TestWebPressWindowAndForegroundCancelBeforeReleaseWhenDropChanges(t *testin
 						"window": map[string]any{"x": 0, "y": 0, "w": 900, "h": 700},
 						"from":   map[string]any{"x": 100, "y": 100},
 						"to":     map[string]any{"x": 300, "y": 100},
-						"drop":   drop,
+						"drop":   drop, "dropSites": []string{site},
 					}
 				}
 				return map[string]any{"done": true}
@@ -1010,6 +1018,9 @@ func TestWebPressWindowAndForegroundCancelBeforeReleaseWhenDropChanges(t *testin
 			r := e.webPressIn("s1", 3, "", webPress{from: 1, dx: 200, dy: 0, mode: mode, reach: true, verb: "Dragged element 1"})
 			if !r.IsError || releaseErr == nil {
 				t.Fatalf("expected drag to be cancelled before release when drop target swapped mid-drag; isError=%v releaseErr=%v text=%s", r.IsError, releaseErr, r.Text)
+			}
+			if strings.Contains(r.Text, "refused.example") {
+				t.Errorf("names a site the user refused: %s", r.Text)
 			}
 		})
 	}

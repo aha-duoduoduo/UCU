@@ -135,3 +135,42 @@ for (const [front, back] of [["Theirs - Chrome", true], ["", true], ["Mine - Chr
 }
 `)
 }
+
+// A drag of the window lets go in whatever shows at its end: the user is asked about every site
+// it goes through, however deep, also one that lies over the embedded page it began in, and it
+// is not let go where the site cannot be told. Permissions rest on this.
+func TestSitesUnderTheEndOfADrag(t *testing.T) {
+	runChromeModule(t, "frames.js", `
+let frames, docs;
+chrome.webNavigation.getAllFrames = async () => structuredClone(frames);
+chrome.scripting.executeScript = async ({ target, func }) => {
+  const id = target.documentIds?.[0] ?? "top";
+  if (!docs[id]) throw new Error("No document with id " + id);
+  if (docs[id] === "silent") return new Promise(() => {});
+  const result = func.name === "probeFrame" ? { slot: null, state: "complete", age: 0, width: 300, height: 200, ...docs[id].sign } : docs[id].at;
+  return [{ result, documentId: id }];
+};
+const at = (hit, ...places) => ({ hit, places, x: 5, y: 5 });
+const none = at(-1);
+const place = (frame, src) => ({ frame, src, width: 300, height: 200 });
+const frame = (frameId, parentFrameId, url) => ({ frameId, parentFrameId, documentId: "d" + frameId, url });
+const sites = async (given, pages, documentId) => {
+  frames = [{ frameId: 0, parentFrameId: -1, documentId: "top", url: "https://page.example/" }, ...given];
+  docs = pages;
+  return m.sitesAt({ tabId: 1, expectOrigin: "https://page.example", documentId }, { x: 9, y: 9 });
+};
+const a = "https://a.example/", b = "https://b.example/", c = "https://c.example/";
+const index = (i) => ({ sign: { index: i }, at: none });
+
+assert.deepEqual(await sites([frame(1, 0, a)], { top: { at: none }, d1: index(0) }), [], "not in an embedded page");
+assert.deepEqual(await sites([frame(1, 0, a), frame(2, 1, b), frame(3, 1, c)],
+  { top: { at: at(0, place(0, a)) }, d1: { sign: { index: 0 }, at: at(0, place(0, b), place(1, c)) }, d2: index(0), d3: index(1) }), ["https://a.example", "https://b.example"], "one in another");
+assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)],
+  { top: { at: at(1, place(0, a), place(1, b)) }, d1: index(0), d2: index(1) }, "d1"), ["https://b.example"], "over the one it began in");
+assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)],
+  { top: { at: at(1, place(-1, a), place(-1, b)) }, d1: index(-1), d2: index(-1) }), ["https://b.example"], "in a shadow tree, told by its address");
+assert.deepEqual(await sites([frame(1, 0, a), frame(2, 1, b)], { top: { at: at(0, place(0, a)) }, d1: "silent", d2: index(0) }), ["https://a.example", "https://b.example"], "one that does not answer, with all in it");
+await assert.rejects(sites([frame(5, 0, a)], { top: { at: at(0, place(0, a)) } }), /cannot be told/, "moved on");
+process.exit(0);
+`)
+}

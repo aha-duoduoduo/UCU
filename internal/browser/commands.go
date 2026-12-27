@@ -526,7 +526,8 @@ type Spots struct {
 	To    PagePoint  `json:"to"`
 	ToMid *PagePoint `json:"toMid,omitempty"` // unclamped center of to_element when dragging to an element
 	Drop  *Subject   `json:"drop,omitempty"`  // element currently under To
-	// DropSites are the sites of the embedded page under To, for a press of the window.
+	// DropSites are the sites a press of the window that ends at To would end in, besides those
+	// the element is in itself (sitesAt in frames.js).
 	DropSites []string  `json:"dropSites,omitempty"`
 	Width     float64   `json:"width"`
 	Height    float64   `json:"height"`

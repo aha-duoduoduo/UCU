@@ -628,13 +628,14 @@ const handlers = {
       }
     }
     const spots = await runInPage(args, spotsOf, [args.element, args.to ?? 0, Number(args.dx) || 0, Number(args.dy) || 0, part, { call: "", expect: args.expect, expectTo: args.expectTo }, args.dropCheck ?? null]);
-    // What the window gets is let go in the embedded page there, events made in the page are not.
-    if (args.real && spots.drop?.frame !== undefined) spots.dropSites = await sitesAt(args, spots.drop.frame);
     const win = await chrome.windows.get(tab.windowId);
     if (!tab.active || win.state === "minimized") return { ...spots, visible: false };
     const zoom = await chrome.tabs.getZoom(args.tabId).catch(() => 1);
     const corner = await inTab(args, { x: 0, y: 0, scaleX: 1, scaleY: 1 }); // of the document the element is in
     const { viewportHeight } = await runInPage({ ...args, documentId: undefined }, pointOf, [0]);
+    // What the window gets is let go in the page that shows there, events made in the page are not.
+    const end = args.dropCheck ?? (args.real && (args.to || args.dx || args.dy) ? spots.to : null);
+    if (end) spots.dropSites = await sitesAt(args, { x: corner.x + end.x * corner.scaleX, y: corner.y + end.y * corner.scaleY });
     return {
       ...spots,
       inner: part.inner === true,

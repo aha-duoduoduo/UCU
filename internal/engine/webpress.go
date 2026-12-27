@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"ucu/internal/browser"
@@ -308,6 +309,11 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 			return "", false, err
 		}
 	}
+	at.Sites = append(slices.Clone(at.Sites), spots.DropSites...)
+	// Nobody was asked about a site that has come to be there since.
+	otherSite := func(now browser.Spots) bool {
+		return slices.ContainsFunc(now.DropSites, func(site string) bool { return !slices.Contains(spots.DropSites, site) })
+	}
 	if v.win.ID != t.win.ID {
 		return "", false, errors.New("the tab is in another window than before, so nothing was pressed")
 	}
@@ -331,7 +337,7 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 				return err
 			}
 			off := func(a, b browser.PagePoint) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) > 2 }
-			if v.win.ID != t.win.ID || v.win.X != t.win.X || v.win.Y != t.win.Y || off(now.From, spots.From) || off(now.To, spots.To) || now.Origin != spots.Origin || now.Zoom != spots.Zoom || now.Scale != spots.Scale || !sameDrop(now.Drop, spots.Drop) {
+			if v.win.ID != t.win.ID || v.win.X != t.win.X || v.win.Y != t.win.Y || off(now.From, spots.From) || off(now.To, spots.To) || now.Origin != spots.Origin || now.Zoom != spots.Zoom || now.Scale != spots.Scale || !sameDrop(now.Drop, spots.Drop) || otherSite(now) {
 				return errors.New("the page or its window moved, so nothing was pressed")
 			}
 		}
@@ -355,7 +361,7 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 			nowWin := tabWindow(at.TabID, pid, now.Window)
 			if nowWin.win.ID != t.win.ID || nowWin.win.X != t.win.X || nowWin.win.Y != t.win.Y ||
 				now.Origin != spots.Origin || now.Zoom != spots.Zoom || now.Scale != spots.Scale ||
-				!sameDrop(now.Drop, spots.Drop) {
+				!sameDrop(now.Drop, spots.Drop) || otherSite(now) {
 				return errors.New("what the drag would drop onto has changed; the drag had already started and was cancelled before release — check the page before retrying")
 			}
 			return web.Ready(at)
