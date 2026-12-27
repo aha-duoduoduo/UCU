@@ -221,7 +221,7 @@ UCU 自带一个 Chrome 扩展，让智能体按标签页读取和操作网页�
    如果已经把 `ucu` 链接到终端（见[命令行](#命令行)），也可以直接运行 `ucu extension`。
 2. 在 Chrome 里打开 `chrome://extensions`，打开右上角的**开发者模式**。
 3. 点**加载未打包的扩展程序**，选择那个文件夹 `~/Library/Application Support/com.infinite-explorations.UCU/chrome-extension`。在选择窗口里按 Cmd+Shift+G 可以直接粘贴路径。
-4. 确认装好了：让智能体列出你的 Chrome 标签页。还没同意过的网站只显示数量；智能体第一次要用其中某个网站时，UCU 会先问你。
+4. 确认装好了：让智能体列出你的 Chrome 标签页。还没允许查看窗口标题时，还没同意过的网站只显示数量；智能体第一次要用其中某个网站时，UCU 会先问你。
 
 - 不需要别的配置：UCU 每次启动都会向 Chrome 登记自己，作为扩展的本机通信程序。
 

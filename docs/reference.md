@@ -221,7 +221,7 @@ To install by hand on Mac:
    If you have linked `ucu` into your terminal ([The command line](#the-command-line)), `ucu extension` does the same.
 2. In Chrome, open `chrome://extensions` and turn on **Developer mode** at the top right.
 3. Click **Load unpacked** and choose that folder, `~/Library/Application Support/com.infinite-explorations.UCU/chrome-extension`. In the file dialog, Cmd+Shift+G lets you paste the path.
-4. To check that it works, ask an agent to list your Chrome tabs. Tabs on sites you have not approved are only counted; the first time the agent needs one of them, UCU asks you.
+4. To check that it works, ask an agent to list your Chrome tabs. Until you have allowed viewing window titles, tabs on sites you have not approved are only counted; the first time the agent needs one of them, UCU asks you.
 
 - Nothing else needs configuring: each time UCU starts, it registers itself with Chrome as the extension's native messaging host.
 

@@ -61,7 +61,7 @@ Mac 上这些和“拒绝的网站不读、不操作、跳转后停下”另有�
 
 ## 速度基准测试
 
-`test/bench/run.py` 用独立测试应用（`test/bench/bench_form.swift`、`test/e2e/fixtures/appkit/`）、假网页（`test/pages/`）与无界面测试浏览器，在不碰用户真实数据和真实浏览器的前提下测量速度：
+`test/bench/run.py` 用独立测试应用（`test/bench/bench_form.swift`、`test/e2e/fixtures/notes.swift` 和 `test/e2e/fixtures/window.swift`）、假网页（`test/pages/`）与无界面测试浏览器，在不碰用户真实数据和真实浏览器的前提下测量速度：
 
 - `python3 test/bench/run.py --mode ucu --label <名称> --out <输出目录>`：直接调用 UCU 测量原生填表、单行长文本输入、网页搜索、网页填表、跨应用复制、长网页滚动的自身耗时（毫秒）。
 - `python3 test/bench/run.py --mode agent --label <名称> --out <输出目录>`：通过 `test/bench/mcp_spy.py` 转发真实智能体（默认 Codex）的每次调用，记录五件真实任务（原生填表、网页搜索、网页填表、跨应用复制、长网页找信息）的通过情况、每轮流程、参数大意、返回字数、模型耗时与 UCU 耗时、输入与输出词元。
