@@ -775,9 +775,9 @@ int ucu_ax_unhover(int pid, uint32_t wid) {
     @synchronized(ucu_ax_lock(pid)) {
         UCURegistry *r = ucu_registry_existing(pid, wid);
         if (!r || !r.hoveredElement) return 0;
-        AXUIElementRef prev = (__bridge AXUIElementRef)r.hoveredElement;
+        id prev = r.hoveredElement; // the registry may be the last to hold it: each snapshot takes new objects
         r.hoveredElement = nil;
-        AXUIElementPerformAction(prev, CFSTR("AXShowDefaultUI"));
+        AXUIElementPerformAction((__bridge AXUIElementRef)prev, CFSTR("AXShowDefaultUI"));
         return 1;
     }
 }
