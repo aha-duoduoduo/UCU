@@ -150,9 +150,8 @@ chrome.scripting.executeScript = async ({ target, func }) => {
   const result = func.name === "probeFrame" ? { slot: null, state: "complete", age: 0, width: 300, height: 200, ...docs[id].sign } : docs[id].at;
   return [{ result, documentId: id }];
 };
-const at = (hit, ...places) => ({ hit, places, x: 5, y: 5 });
-const none = at(-1);
-const place = (frame, src) => ({ frame, src, width: 300, height: 200 });
+const at = (frame, width = 300) => ({ place: { frame, width, height: 200, x: 5, y: 5 } });
+const none = { place: null };
 const frame = (frameId, parentFrameId, url) => ({ frameId, parentFrameId, documentId: "d" + frameId, url });
 const sites = async (given, pages, documentId) => {
   frames = [{ frameId: 0, parentFrameId: -1, documentId: "top", url: "https://page.example/" }, ...given];
@@ -162,15 +161,17 @@ const sites = async (given, pages, documentId) => {
 const a = "https://a.example/", b = "https://b.example/", c = "https://c.example/";
 const index = (i) => ({ sign: { index: i }, at: none });
 
+const wide = { sign: { index: -1, width: 400 }, at: none };
+const [A, B, C] = [a, b, c].map((url) => new URL(url).origin);
+
 assert.deepEqual(await sites([frame(1, 0, a)], { top: { at: none }, d1: index(0) }), [], "not in an embedded page");
 assert.deepEqual(await sites([frame(1, 0, a), frame(2, 1, b), frame(3, 1, c)],
-  { top: { at: at(0, place(0, a)) }, d1: { sign: { index: 0 }, at: at(0, place(0, b), place(1, c)) }, d2: index(0), d3: index(1) }), ["https://a.example", "https://b.example"], "one in another");
-assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)],
-  { top: { at: at(1, place(0, a), place(1, b)) }, d1: index(0), d2: index(1) }, "d1"), ["https://b.example"], "over the one it began in");
-assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)],
-  { top: { at: at(1, place(-1, a), place(-1, b)) }, d1: index(-1), d2: index(-1) }), ["https://b.example"], "in a shadow tree, told by its address");
-assert.deepEqual(await sites([frame(1, 0, a), frame(2, 1, b)], { top: { at: at(0, place(0, a)) }, d1: "silent", d2: index(0) }), ["https://a.example", "https://b.example"], "one that does not answer, with all in it");
-await assert.rejects(sites([frame(5, 0, a)], { top: { at: at(0, place(0, a)) } }), /cannot be told/, "moved on");
+  { top: { at: at(0) }, d1: { sign: { index: 0 }, at: at(0) }, d2: index(0), d3: index(1) }), [A, B], "one in another");
+assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)], { top: { at: at(1) }, d1: index(0), d2: index(1) }, "d1"), [B], "over the one it began in");
+assert.deepEqual(await sites([frame(1, 0, a), frame(2, 0, b)], { top: { at: at(-1) }, d1: wide, d2: index(-1) }), [B], "in a shadow tree, told by its size");
+assert.deepEqual(await sites([frame(1, 0, b), frame(2, 0, c)], { top: { at: at(-1) }, d1: index(-1), d2: index(-1) }), [B, C], "in a shadow tree, not told");
+assert.deepEqual(await sites([frame(1, 0, a), frame(4, 1, b)], { top: { at: at(0) }, d1: "silent", d4: index(0) }), [A, B], "one that does not answer, with all in it");
+await assert.rejects(sites([frame(5, 0, a)], { top: { at: at(0) } }), /cannot be told/, "moved on");
 process.exit(0);
 `)
 }

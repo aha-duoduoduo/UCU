@@ -293,62 +293,55 @@ export async function sitesAt({ tabId, expectOrigin, documentId }, { x, y }) {
   const within = (frame, outer) => frame === outer || (frame !== undefined && frame.frameId !== 0 && within(tree.get(frame.parentFrameId), outer));
   const found = [];
   let around = tree.get(0);
-  let there = await runInPage({ tabId, expectOrigin }, placeAt, [x, y]);
-  while (there.hit >= 0) {
+  let { place } = await runInPage({ tabId, expectOrigin }, placeAt, [x, y]);
+  while (place) {
     const under = frames.filter((frame) => frame.frameId !== 0 && frame.parentFrameId === around.frameId);
     for (const frame of under) {
       frame.placing = signOf({ tabId, documentId: frame.documentId }).then(({ index, width, height }) => Object.assign(frame, { index, width, height }), () => {});
     }
-    const { frame, among = [frame] } = await shownIn(there.places, under)[there.hit];
+    // Not by its address: a page that moved on leaves the one its place was given as it was.
+    const sure = await oncePlaced(under, () => under.find((frame) => place.frame >= 0 && frame.index === place.frame));
+    const free = under.filter((frame) => frame.index === undefined || (place.frame < 0 && frame.index === -1));
+    const alike = free.filter((frame) => frame.index === undefined || sameSize(frame, place));
+    const among = sure ? [sure] : alike.length > 0 ? alike : free;
     if (among.length === 0) throw lost();
-    let inner;
-    if (frame) {
-      inner = await runInPage({ tabId, documentId: frame.documentId }, placeAt, [there.x, there.y]).catch((error) => {
-        if (error.code !== "no_answer") throw lost();
-      });
-    }
+    const [frame] = among;
+    const inner = among.length === 1 && await runInPage({ tabId, documentId: frame.documentId }, placeAt, [place.x, place.y]).catch((error) => {
+      if (error.code !== "no_answer") throw lost();
+    });
     if (!inner) {
       found.push(...frames.filter((one) => among.some((outer) => within(one, outer))));
       break;
     }
     found.push(frame);
-    [around, there] = [frame, inner];
+    around = frame;
+    place = inner.place;
   }
   const own = documentId ? frames.find((frame) => frame.documentId === documentId) : tree.get(0);
   return [...new Set(found.flatMap((frame) => frame.chain))].filter((site) => !own?.chain.includes(site)).map((site) => site ?? "");
 }
 
-/** The embedded pages of a document, which of them is at a point (hit, -1 for none) and that point in it. */
+/**
+ * The embedded page at a point of a document, null for none: its index in window.frames (-1 in a
+ * shadow tree), its size and that point in it.
+ */
 function placeAt(expectOrigin, x, y) {
   if (expectOrigin && location.origin !== expectOrigin) return { error: "origin_changed", message: "the tab moved to another site" };
-  const frames = [];
-  const look = (root) => {
-    for (const child of root.querySelectorAll("*")) {
-      if (child.matches("iframe,frame")) frames.push(child);
-      if (child.shadowRoot) look(child.shadowRoot);
-    }
-  };
-  look(document);
   let el = document.elementFromPoint(x, y);
-  for (let inner; el?.shadowRoot && (inner = el.shadowRoot.elementFromPoint(x, y)) && inner !== el; ) el = inner;
-  const places = frames.map((child) => {
-    const style = getComputedStyle(child);
-    return {
-      frame: [...Array(window.length).keys()].find((i) => window[i] === child.contentWindow) ?? -1,
-      src: child.src,
-      width: child.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-      height: child.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
-    };
-  });
-  const hit = frames.indexOf(el);
-  if (hit < 0) return { places, hit };
+  // Closed ones too: a page can keep an embedded page in one.
+  const shadow = () => el instanceof HTMLElement && chrome.dom.openOrClosedShadowRoot(el);
+  for (let inner; (inner = shadow()?.elementFromPoint?.(x, y)) && inner !== el; ) el = inner;
+  if (!el?.matches("iframe,frame")) return { place: null };
   const rect = el.getBoundingClientRect();
   const style = getComputedStyle(el);
   return {
-    places,
-    hit,
-    x: (x - rect.left) / (rect.width / (el.offsetWidth || rect.width)) - el.clientLeft - parseFloat(style.paddingLeft),
-    y: (y - rect.top) / (rect.height / (el.offsetHeight || rect.height)) - el.clientTop - parseFloat(style.paddingTop),
+    place: {
+      frame: [...Array(window.length).keys()].find((i) => window[i] === el.contentWindow) ?? -1,
+      width: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      height: el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom),
+      x: (x - rect.left) / (rect.width / (el.offsetWidth || rect.width)) - el.clientLeft - parseFloat(style.paddingLeft),
+      y: (y - rect.top) / (rect.height / (el.offsetHeight || rect.height)) - el.clientTop - parseFloat(style.paddingTop),
+    },
   };
 }
 
