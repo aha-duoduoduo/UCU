@@ -28,20 +28,26 @@ func TestRedactReachesBatchSteps(t *testing.T) {
 // A password in an address must not reach the log however the address is written.
 func TestCleanURL(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://me:s3cret@example.com/a%zz/b":   "https://example.com",
-		"https://me:s3%cret@example.com/a?x=1":   "https://example.com/a",
-		"me:s3/cret@example.com/a":               "example.com/a",
-		"https://me:s3/cr?e#t@example.com/a":     "https://example.com/a",
-		"//me:s3cret@example.com/a":              "//example.com/a",
-		"https://me:123/s3cret@example.com/a":    "https://example.com/a",
-		"me:pw@example.com:8080/a#x":             "example.com:8080/a",
-		"127.0.0.1:8080/users/%zz?x=1":           "127.0.0.1:8080",
-		"127.0.0.1:8080/cb?code=1":               "127.0.0.1:8080/cb",
-		"http://localhost:3000/@vite/client?t=1": "http://localhost:3000/@vite/client",
-		"https://example.com/@someone/post":      "https://example.com/@someone/post",
-		"http://[::1]/a@b":                       "http://[::1]/a@b",
-		"about:blank":                            "about:blank",
-		"file:///a/b@2x.png":                     "file:///a/b@2x.png",
+		"https://me:s3cret@example.com/a%zz/b":                              "https://example.com",
+		"https://me:s3%cret@example.com/a?x=1":                              "https://example.com/a",
+		"me:s3/cret@example.com/a":                                          "example.com/a",
+		"https://me:s3/cr?e#t@example.com/a":                                "https://example.com",
+		"//me:s3cret@example.com/a?next=https://example.org":                "//example.com/a",
+		"https://shop.example:8443/login?email=a@example.com&token=s3cret":  "https://shop.example:8443/login",
+		"https://me:s3/cret@example.com/a?email=a@example.org&token=s3cret": "https://example.com/a",
+		"https://me:s3?email=a@example.org&token=s3cret":                    "https://example.org",
+		"//me:s3cret@example.com/a":                                         "//example.com/a",
+		"https://me:123/s3cret@example.com/a":                               "https://example.com/a",
+		"https://a.me:123/s3cret@example.com/a":                             "https://example.com/a",
+		"http://127.0.0.1:8080/users/a@b":                                   "http://127.0.0.1:8080/users/a@b",
+		"me:pw@example.com:8080/a#x":                                        "example.com:8080/a",
+		"127.0.0.1:8080/users/%zz?x=1":                                      "127.0.0.1:8080",
+		"127.0.0.1:8080/cb?code=1":                                          "127.0.0.1:8080/cb",
+		"http://localhost:3000/@vite/client?t=1":                            "http://localhost:3000/@vite/client",
+		"https://example.com/@someone/post":                                 "https://example.com/@someone/post",
+		"http://[::1]/a@b":                                                  "http://[::1]/a@b",
+		"about:blank":                                                       "about:blank",
+		"file:///a/b@2x.png":                                                "file:///a/b@2x.png",
 	} {
 		if got := cleanURL(in); got != want {
 			t.Errorf("cleanURL(%q) = %q, want %q", in, got, want)
@@ -54,7 +60,18 @@ func TestSummarizeDropsQueries(t *testing.T) {
 	if strings.Contains(s, "s3cret") || !strings.Contains(s, "https://mail.example.com/u/0/") || !strings.HasSuffix(s, "Result: read") {
 		t.Errorf("summary %q", s)
 	}
-	if s := Summarize("Opened https://me:pw'cret@example.com/a in Chrome."); s != "Opened https://example.com/a in Chrome." {
+	for _, a := range []string{"https://me:pw'cret@example.com/a", "//me:pw@example.com/a", "me:pw@example.com/a", "https://me:12/p'w@example.com/a"} {
+		if s := Summarize("Opened " + a + " in Chrome."); strings.Contains(s, "me:") || strings.Contains(s, "cret") || !strings.HasSuffix(s, "example.com/a in Chrome.") {
+			t.Errorf("summary %q", s)
+		}
+	}
+	for _, a := range []string{"https://example.com/a?name=O'Neil&token=s3cret", "https://example.com/O'Neil/a?token=s3cret", `https://example.com/a?q="x"&token=s3cret`} {
+		if s := Summarize("Opened " + a + " in Chrome."); strings.Contains(s, "s3cret") || !strings.HasPrefix(s, "Opened https://example.com/") || !strings.HasSuffix(s, "/a in Chrome.") {
+			t.Errorf("summary %q", s)
+		}
+	}
+	const plain = "Clicked button \"Send: now\" at 12:30 in Mail; see \"https://example.com/a\"."
+	if s := Summarize(plain); s != plain {
 		t.Errorf("summary %q", s)
 	}
 }

@@ -151,52 +151,60 @@ func tellsKey(k string) bool {
 // cleanURL drops what may hold a secret from an address: its query, fragment and user.
 // Of one that does not parse only the host is left.
 func cleanURL(s string) string {
-	scheme, rest, ok := strings.Cut(s, "://")
-	if ok {
-		scheme += "://"
-	} else if scheme, rest = "", s; strings.HasPrefix(s, "//") {
-		scheme, rest = "//", s[2:]
+	scheme := addressStart.FindString(s)
+	rest := s[len(scheme):]
+	upTo := func(s, ends string) string {
+		if i := strings.IndexAny(s, ends); i >= 0 {
+			return s[:i]
+		}
+		return s
 	}
-	host := rest
-	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-		host = rest[:i]
-	}
+	host, path := upTo(rest, "/?#"), upTo(rest, "?#")
 	if at := strings.LastIndex(host, "@"); at >= 0 {
-		rest, host = rest[at+1:], host[at+1:]
-	} else if at := strings.LastIndex(rest, "@"); at >= 0 && passwordStart.MatchString(host) && !localPort.MatchString(host) {
-		rest = rest[at+1:]
-		host = rest
-		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-			host = rest[:i]
+		path = path[at+1:]
+	} else if passwordStart.MatchString(host) {
+		maybePort := port.MatchString(host)
+		if at := strings.LastIndex(path, "@"); at > 0 && (!maybePort || path[at-1] != '/') {
+			path = path[at+1:]
+		} else if at := strings.LastIndex(rest, "@"); at >= 0 && !maybePort {
+			// The password has the ? or # in it, or the @ is a query's: only a host is safe.
+			path = upTo(rest[at+1:], "/?#&=;")
 		}
 	}
-	rest, _, _ = strings.Cut(rest, "#")
-	rest, _, _ = strings.Cut(rest, "?")
-	if u, err := url.Parse(scheme + rest); err == nil {
+	if u, err := url.Parse(scheme + path); err == nil {
 		return u.String()
 	}
-	if u, err := url.Parse("//" + rest); err == nil && scheme == "" { // host:port/path
+	if u, err := url.Parse("//" + path); err == nil && scheme == "" { // host:port/path
 		return strings.TrimPrefix(u.String(), "//")
 	}
-	return scheme + host
+	return scheme + upTo(path, "/")
 }
 
-// passwordStart is a host part that is a user and the start of a password written with a slash,
-// question mark or number sign in it: what follows the colon is no port, or what comes before
-// it no site's name nor this computer's.
+var addressStart = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*:)?//`)
+
+// passwordStart is a host part that, with an @ after it, is a user and the start of a password
+// written with a slash, question mark or number sign in it. One that reads as a host and port
+// may be either, and is taken for a password: better a part of a path missing from the log.
+// Only this computer, a numeric address and a path part that begins with @ are not.
 var (
-	passwordStart = regexp.MustCompile(`^[^\[:]+:.*[^0-9]|^[^\[:.]+:`)
-	localPort     = regexp.MustCompile(`^localhost:[0-9]*$`)
+	passwordStart = regexp.MustCompile(`^[^\[:]+:.*[^0-9]|^([^\[:]*[^\[:0-9.][^\[:]*):`)
+	port          = regexp.MustCompile(`:[0-9]*$`)
 )
 
-// addresses finds the web addresses in a result (a page read starts with its address).
-// One ends at a quotation mark, except in its password.
-var addresses = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://([^\s/@]*@)?[^\s"'<>]+`)
+// addresses finds the web addresses in a result (a page read starts with its address), and
+// whatever has a user and a password as one does. They go on to the next space: a quotation
+// mark may be in any part of one, with a secret after it.
+var addresses = regexp.MustCompile(`[^\s@:"'<>]*:[^\s@]+@\S+|([a-zA-Z][a-zA-Z0-9+.-]*:)?//\S+`)
 
 // Summarize fits a result's gist (what the call did and its verdict, in one line) to the
 // log: addresses without their query, at most 300 characters.
 func Summarize(gist string) string {
-	out := addresses.ReplaceAllStringFunc(gist, cleanURL)
+	out := addresses.ReplaceAllStringFunc(gist, func(a string) string {
+		if !strings.ContainsAny(a, "?#@") {
+			return a // nothing to take out, and what follows it in the text stays
+		}
+		return cleanURL(a)
+	})
 	if r := []rune(out); len(r) > 300 {
 		out = string(r[:300]) + "…"
 	}
