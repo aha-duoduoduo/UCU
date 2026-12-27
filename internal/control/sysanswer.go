@@ -59,6 +59,11 @@ func (c *Controller) answerSystem(r *pending, a Answer) (AnswerResult, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	sr.busy = false
+	defer func() {
+		if s.gone { // the scan left it to this answer to say how it ended
+			c.endGone(s)
+		}
+	}()
 	if cur := c.autoDialogs[d.Window]; cur != nil && cur.pid == d.PID {
 		cur.filling = false
 		if sent {
@@ -118,7 +123,7 @@ func (c *Controller) answerSystem(r *pending, a Answer) (AnswerResult, error) {
 	case fillUnknown: // outcome unconfirmed: never save or delete rules, and remind caller to check the dialog
 		res := AnswerResult{Action: r.answered, Notice: unknownOutcomeNotice}
 		if a.Action == "always" {
-			saveErr := errors.New("password acceptance could not be confirmed, so it was not saved; please check the dialog on your Mac")
+			saveErr := errors.New("the password was submitted, but UCU cannot check whether it was accepted, so it was not saved")
 			res.Action, res.SaveError = "password", saveErr.Error()
 			if !stillThere {
 				r.answered, r.saveErr = "password", saveErr
@@ -142,7 +147,7 @@ func (c *Controller) answerSystem(r *pending, a Answer) (AnswerResult, error) {
 // ErrDialogGone says the dialog could not take the answer.
 var ErrDialogGone = errors.New("dialog_gone")
 
-const unknownOutcomeNotice = "The password was submitted, but UCU could not confirm whether the dialog accepted it. Please check the dialog on your Mac."
+const unknownOutcomeNotice = "The password was submitted. UCU cannot check whether it was accepted."
 
 // fillOutcome classifies password verification across interactive answers and auto-fill:
 // only fillAccepted may save a password/rule; only fillRejected may delete existing rules.

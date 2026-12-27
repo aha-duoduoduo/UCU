@@ -42,3 +42,28 @@ func TestEndSession(t *testing.T) {
 		t.Errorf("left: %v %v %v %v %v", c.session, c.declined, c.payments, c.once, c.callers)
 	}
 }
+
+// An approval no session will come back for leaves with the last session that asked: the
+// user's answer would do nothing.
+func TestEndSessionWithdrawsApprovals(t *testing.T) {
+	c := New()
+	ended := func(r *pending) bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return r.ended
+	}
+	card := func(id string, waiters int, sessions ...string) *pending {
+		r := &pending{done: make(chan struct{}), waiters: waiters, session: sessions[0], askers: sessions}
+		r.req = Waiting{ID: id, Kind: "app_access"}
+		c.asking[id], c.waiting[id] = r, r
+		return r
+	}
+	alone, shared, waited := card("a", 0, "one"), card("b", 0, "one", "two"), card("c", 1, "one")
+	c.EndSession("one")
+	if !ended(alone) || ended(shared) || ended(waited) {
+		t.Fatalf("after its session: alone %v, shared %v, waited for %v", ended(alone), ended(shared), ended(waited))
+	}
+	if c.EndSession("two"); !ended(shared) {
+		t.Fatal("the last session that asked ended and the card stayed")
+	}
+}

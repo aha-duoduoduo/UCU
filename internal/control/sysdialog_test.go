@@ -851,3 +851,61 @@ func TestAlwaysAllowDoesNotSaveWrongPasswordWhenCancelled(t *testing.T) {
 		})
 	})
 }
+
+// Subscribers were told "always allowed" when the dialog went away, before the check of the
+// password said it was not saved.
+func TestClosedSaysWhatTheAnswerSays(t *testing.T) {
+	v := useFakeVault(t)
+	stubSysDialogHooks(t)
+	t.Setenv("UCU_SYSTEM_DIALOG_OWNERS", "UcuPassDialog")
+	dlg := platform.SysDialog{PID: 778, Owner: "UcuPassDialog", Window: 7044, Secure: true,
+		Texts:   []string{"UcuPassDialog wants to make changes."},
+		Buttons: []platform.SysButton{{Title: "Cancel", Enabled: true}, {Title: "OK", Enabled: true}}}
+	var open atomic.Bool
+	open.Store(true)
+	sysDialogs = func([]string) []platform.SysDialog {
+		if !open.Load() {
+			return nil
+		}
+		return []platform.SysDialog{dlg}
+	}
+	sysOriginOf = func(pid int) (Origin, map[string]string) {
+		return Origin{PID: pid, Chain: []Proc{{PID: pid, Path: "/Applications/UcuPassDialog.app/Contents/MacOS/UcuPassDialog"}}}, nil
+	}
+	fillSysDialog = func(platform.SysDialog, string) error { return nil }
+	pressSysDialog = func(platform.SysDialog, string) error { open.Store(false); return nil }
+	checking, checked := make(chan struct{}), make(chan struct{})
+	watchDialogInput = func(int, uint32) (func() bool, bool, func()) { // not watched: cannot tell
+		return func() bool { close(checking); <-checked; return false }, false, func() {}
+	}
+
+	c := New()
+	sub := c.Subscribe(nil)
+	defer c.Unsubscribe(sub)
+	c.scanDialogs()
+	req := nextEventOf(t, sub, "request.opened").Request
+	type answer struct {
+		AnswerResult
+		err error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		res, err := c.RespondDetail(Answer{ID: req.ID, Action: "always", Password: "pw"})
+		answered <- answer{res, err}
+	}()
+	select {
+	case <-checking:
+	case got := <-answered:
+		t.Fatalf("answered without a check: %+v", got)
+	}
+	c.scanDialogs() // sees it gone while the answer is still checked
+	time.Sleep(50 * time.Millisecond)
+	close(checked)
+	closed, got := nextEventOf(t, sub, "request.closed"), <-answered
+	if got.err != nil || got.Action != "password" || got.SaveError == "" || v.has("password") {
+		t.Fatalf("answer = %+v", got)
+	}
+	if closed.Reason != "answered" || closed.Action != got.Action || closed.SaveError != got.SaveError {
+		t.Fatalf("closed says %q, %q, %q; the answer %+v", closed.Reason, closed.Action, closed.SaveError, got)
+	}
+}

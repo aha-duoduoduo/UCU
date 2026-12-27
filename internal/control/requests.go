@@ -148,6 +148,7 @@ type pending struct {
 	subject     string      // the app or site an approval is about: a rule the user makes may answer it
 	subjectName string      // human-readable name for save-failure notices
 	session     string      // the session that opened the prompt
+	askers      []string    // the sessions an approval was asked for: any may come back for the answer
 	subjects    []string    // apps or sites that must stay allowed for non-approval prompts
 	places      []string    // window, tab, or cross-channel scopes of a dangerous_action prompt
 	mutated     bool        // withdrawn because a matching window or tab mutated while waiting
@@ -161,7 +162,7 @@ type prompt struct {
 	places                              []string // window, tab, or cross-channel scopes of a dangerous_action prompt
 	badge, tint                         string  // the Mac's banner: the icon's corner, and a color for a warning
 	remoteBody                          string  // what subscribers read when it differs from the Mac's message
-	origin                              *Origin // who asked, when already known
+	origin                              Origin // who asked (callerOf)
 	env                                 map[string]string
 	outlives                            bool // while a subscriber can answer, it stays after the call returns
 	buttons                             []button
@@ -224,11 +225,7 @@ func (c *Controller) open(p prompt) *pending {
 			r.req.Actions = append(r.req.Actions, Action{ID: b.id, Label: b.label, Style: b.style})
 		}
 	}
-	if p.origin != nil {
-		r.req.Origin, r.env = *p.origin, p.env
-	} else {
-		r.req.Origin, r.env = originOf(c.callers[p.session])
-	}
+	r.req.Origin, r.env = p.origin, p.env
 	c.waiting[id] = r
 	c.publish(func(s *Subscription) Event {
 		req := r.req.forSub(r.env, s.env)
@@ -635,13 +632,20 @@ func (c *Controller) NoteCaller(session string, pid int) {
 	}
 }
 
-// originFor is who a session's calls come from. It reads the process chain, so c.mu is
-// not held.
-func (c *Controller) originFor(session string) (Origin, map[string]string) {
+// caller is who a session's calls come from.
+type caller struct {
+	origin Origin
+	env    map[string]string
+}
+
+// callerOf looks a session's caller up, before a question opens. It reads the process
+// chain, which can take a while, so c.mu is not held: the answers to others would wait.
+func (c *Controller) callerOf(session string) *caller {
 	c.mu.Lock()
 	pid := c.callers[session]
 	c.mu.Unlock()
-	return originOf(pid)
+	o, env := originOf(pid)
+	return &caller{o, env}
 }
 
 func originOf(pid int) (Origin, map[string]string) {

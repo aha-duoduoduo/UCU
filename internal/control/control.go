@@ -211,6 +211,7 @@ func (c *Controller) Approve(ctx context.Context, session, client string, s Subj
 	s.ID = canonicalID(s.ID)
 	key := session + "|" + s.ID
 	rejoined := false
+	var from *caller
 	for {
 		c.mu.Lock()
 		c.reload() // the file may have been edited by hand
@@ -226,8 +227,16 @@ func (c *Controller) Approve(ctx context.Context, session, client string, s Subj
 			c.mu.Unlock()
 			return fmt.Errorf("the user declined access to %s for this session; %s", s.Name, withoutIt(s))
 		}
+		if c.asking[s.ID] == nil && from == nil {
+			c.mu.Unlock()
+			from = c.callerOf(session)
+			continue
+		}
 		var r *pending
-		r, rejoined = c.ask(s.ID, func() *pending { return c.openApproval(session, client, s, key) })
+		r, rejoined = c.ask(s.ID, func() *pending { return c.openApproval(session, client, s, key, from) })
+		if !slices.Contains(r.askers, session) {
+			r.askers = append(r.askers, session)
+		}
 		c.mu.Unlock()
 		if err := c.await(ctx, r, rejoined, "access to "+s.Name); err != nil {
 			return err
@@ -271,7 +280,7 @@ func (c *Controller) ask(key string, open func() *pending) (r *pending, rejoined
 }
 
 // openApproval puts the question about an app or site to the user. c.mu is held.
-func (c *Controller) openApproval(session, client string, s Subject, key string) *pending {
+func (c *Controller) openApproval(session, client string, s Subject, key string, from *caller) *pending {
 	who := Display(client)
 	title := l10n.F("%[1]s wants to use %[2]s", who, s.Name)
 	message := l10n.F("If you allow it, it can view the windows of %s and click and type in the background.", s.Name)
@@ -295,7 +304,7 @@ func (c *Controller) openApproval(session, client string, s Subject, key string)
 		message = l10n.T("If you allow it, it can read this site’s tabs through the browser extension and click and type in them.")
 	}
 	return c.open(prompt{
-		kind: "app_access", session: session, subject: s.ID, subjectName: s.Name, icon: s.Icon, badge: "ucu", def: 2, timeout: 2 * time.Minute, outlives: true,
+		kind: "app_access", session: session, origin: from.origin, env: from.env, subject: s.ID, subjectName: s.Name, icon: s.Icon, badge: "ucu", def: 2, timeout: 2 * time.Minute, outlives: true,
 		title: title, message: message,
 		buttons: []button{{id: "deny_always", label: l10n.T("Always Deny"), style: "destructive", extra: true}, {id: "deny", label: l10n.T("Don’t Allow")},
 			{id: "allow_session", label: l10n.T("Allow for This Session"), style: "primary"}, {id: "allow_always", label: l10n.T("Always Allow"), extra: true}},
@@ -409,8 +418,13 @@ func (c *Controller) EndSession(session string) {
 	maps.DeleteFunc(c.once, func(k string, g grant) bool { return g.session == session || mine(k) })
 	maps.DeleteFunc(c.session, func(k string, _ bool) bool { return mine(k) })
 	maps.DeleteFunc(c.handed, func(k string, _ handed) bool { return mine(k) })
-	for k, r := range c.asking { // a hand-off or away confirmation no call waits for at this moment: none will again
-		if (strings.HasPrefix(k, handOffKey(session)) || r.session == session && (r.req.Kind == "dangerous_action" || r.req.Kind == "payment")) && r.waiters == 0 && c.end(r, -1, "withdrawn") {
+	for _, r := range c.asking { // a question no call waits for at this moment: none will again
+		over := r.session == session
+		if r.req.Kind == "app_access" { // one question serves every session that asked
+			r.askers = slices.DeleteFunc(r.askers, func(s string) bool { return s == session })
+			over = len(r.askers) == 0
+		}
+		if over && r.waiters == 0 && c.end(r, -1, "withdrawn") {
 			c.banners.dismiss(r.token)
 		}
 	}
@@ -580,11 +594,10 @@ func (c *Controller) ConfirmRisky(ctx context.Context, session, client, title, w
 	if r == nil {
 		// Away takes no input for a while, and a subscriber for this agent: the first is cheap
 		// to know, the second needs the process chain.
-		var origin Origin
-		var env map[string]string
+		from := &caller{}
 		idle := userIdle() > awayAfter.Seconds()
 		if idle {
-			origin, env = c.originFor(session)
+			from = c.callerOf(session)
 		}
 		c.mu.Lock()
 		c.reload()
@@ -594,11 +607,11 @@ func (c *Controller) ConfirmRisky(ctx context.Context, session, client, title, w
 			return err
 		}
 		startSeq = c.placeSnapshot(places)
-		if c.asking[key] != nil || idle && c.covered(env) {
+		if c.asking[key] != nil || idle && c.covered(from.env) {
 			r, rejoined = c.ask(key, func() *pending {
 				return c.open(prompt{
 					kind: "dangerous_action", session: session, subjects: subjects, places: places,
-					origin: &origin, env: env,
+					origin: from.origin, env: from.env,
 					icon: "exclamationmark.triangle.fill", tint: "yellow", badge: appPath,
 					def: 1, timeout: 2 * time.Minute, outlives: true,
 					title: title, message: l10n.F("%s started this and is waiting for you.", Display(client)),
@@ -718,24 +731,32 @@ func (c *Controller) confirmPayment(ctx context.Context, session, client, page, 
 	if scoped {
 		key = "scoped|" + key + "|" + scopeKey
 	}
-	c.mu.Lock()
-	c.reload()
-	if len(subs) > 0 && !c.subjectsAllowed(session, subs) {
-		delete(c.payments, key)
-		err := c.deniedErr(subs)
+	var from *caller
+	for {
+		c.mu.Lock()
+		c.reload()
+		if len(subs) > 0 && !c.subjectsAllowed(session, subs) {
+			delete(c.payments, key)
+			err := c.deniedErr(subs)
+			c.mu.Unlock()
+			return err
+		}
+		g, had := c.payments[key]
+		allowed := had && time.Since(g.at) < 10*time.Minute
+		if scoped {
+			// One scoped payment approval lets a single cross-window drag proceed (including a
+			// late approval arriving while no caller waited); claim it atomically under the lock.
+			delete(c.payments, key)
+		}
+		if !c.cfg.confirmRisky() || allowed {
+			c.mu.Unlock()
+			return nil
+		}
+		if c.asking[key] != nil || from != nil {
+			break
+		}
 		c.mu.Unlock()
-		return err
-	}
-	g, had := c.payments[key]
-	allowed := had && time.Since(g.at) < 10*time.Minute
-	if scoped {
-		// One scoped payment approval lets a single cross-window drag proceed (including a
-		// late approval arriving while no caller waited); claim it atomically under the lock.
-		delete(c.payments, key)
-	}
-	if !c.cfg.confirmRisky() || allowed {
-		c.mu.Unlock()
-		return nil
+		from = c.callerOf(session)
 	}
 	startSeq := c.placeSnapshot(places)
 	msg := page + "\n" + l10n.T("If you allow it, it can keep clicking and typing on this page for 10 minutes.")
@@ -744,7 +765,7 @@ func (c *Controller) confirmPayment(ctx context.Context, session, client, page, 
 	}
 	r, rejoined := c.ask(key, func() *pending {
 		return c.open(prompt{
-			kind: "payment", session: session, subjects: subs, places: places, icon: "creditcard.fill", tint: "yellow", badge: appPath,
+			kind: "payment", session: session, origin: from.origin, env: from.env, subjects: subs, places: places, icon: "creditcard.fill", tint: "yellow", badge: appPath,
 			def: 1, timeout: 2 * time.Minute, outlives: true,
 			title:   l10n.F("%s is on a payment page", Display(client)),
 			message: msg,
@@ -844,19 +865,27 @@ func (c *Controller) HandOff(ctx context.Context, session, client, app, appPath,
 		icon = appPath
 	}
 	const lifetime = 10 * time.Minute
-	key := handOffKey(session) + appPath + "|" + message
-	c.mu.Lock()
-	if h, ok := c.handed[key]; ok {
-		delete(c.handed, key)
-		if time.Since(h.at) < lifetime {
-			c.mu.Unlock()
-			return h.done, nil
+	key := "hand|" + session + "|" + appPath + "|" + message
+	var from *caller
+	for {
+		c.mu.Lock()
+		if h, ok := c.handed[key]; ok {
+			delete(c.handed, key)
+			if time.Since(h.at) < lifetime {
+				c.mu.Unlock()
+				return h.done, nil
+			}
 		}
+		if c.asking[key] != nil || from != nil {
+			break
+		}
+		c.mu.Unlock()
+		from = c.callerOf(session)
 	}
 	var r *pending
 	r, _ = c.ask(key, func() *pending {
 		return c.open(prompt{
-			kind: "ask_user", session: session, icon: icon, badge: "ucu", def: 1, timeout: lifetime,
+			kind: "ask_user", session: session, origin: from.origin, env: from.env, icon: icon, badge: "ucu", def: 1, timeout: lifetime,
 			title: title, message: message + "\n" + l10n.T("Click Done when you’re finished."),
 			remoteBody: message + "\n" + platform.DoneHere(),
 			buttons:    []button{{id: "cancel", label: l10n.T("Cancel")}, {id: "done", label: l10n.T("Done"), style: "primary", local: true}},
@@ -901,9 +930,6 @@ func (c *Controller) HandOff(ctx context.Context, session, client, app, appPath,
 	}
 	return false, errors.New("the user did not answer in time")
 }
-
-// handOffKey begins the keys of a session's hand-offs.
-func handOffKey(session string) string { return "hand|" + session + "|" }
 
 // Display turns an MCP client name into the product name users know.
 func Display(client string) string {

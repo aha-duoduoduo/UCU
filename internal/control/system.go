@@ -109,6 +109,15 @@ type sysAction struct {
 	press string // the dialog's button
 }
 
+// endGone ends the request of a dialog that is no longer there. c.mu is held.
+func (c *Controller) endGone(s *sysSeen) {
+	reason := "answered_on_mac"
+	if s.answering() {
+		reason = "answered"
+	}
+	c.end(s.req, -1, reason)
+}
+
 // startWatching runs the watcher while something is subscribed. c.mu is held.
 func (c *Controller) startWatching() {
 	if c.watching {
@@ -230,12 +239,8 @@ func (c *Controller) scanDialogs() {
 		}
 		delete(c.dialogs, id)
 		s.gone = true
-		if r := s.req; r != nil && !r.ended {
-			reason := "answered_on_mac"
-			if s.answering() {
-				reason = "answered"
-			}
-			go c.finish(r, -1, reason)
+		if s.req != nil && !s.req.sys.busy { // else the answer on its way ends it (answerSystem)
+			c.endGone(s)
 		}
 	}
 	for id, d := range found {
@@ -301,10 +306,10 @@ func (c *Controller) follow(s *sysSeen) {
 				s.tried = true
 				c.openSystem(s, a != nil && a.rejected)
 			}
-		case r.ended:
+		case r.ended, r.sys.busy: // the answer on its way says how it ended
 		case time.Now().After(r.req.ExpiresAt):
 			expired = r
-		case !r.sys.busy && !s.claimed.IsZero() && time.Since(s.claimed) >= claimWindow:
+		case !s.claimed.IsZero() && time.Since(s.claimed) >= claimWindow:
 			s.claimed, r.answered = time.Time{}, "" // still there: that answer did not end it
 			if !sameDialog(r.sys.dialog, s.dialog) {
 				c.refreshCard(r, r.req.PasswordRejected)
