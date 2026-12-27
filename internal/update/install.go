@@ -21,17 +21,28 @@ import (
 	"unsafe"
 )
 
+// errChecking: an automatic install leaves a check or download going on alone.
+var errChecking = errors.New("a check for updates is running; the install is tried again later")
+
 // Install puts the downloaded app in place of target (the running UCU.app) and calls start,
-// which hands over to the new app and fails if it does not take over in time. The app is
+// which hands over to the new app, of that version, and fails if it does not take over in
+// time. A check going on may replace the downloaded app: wait has Install wait for it, as
+// when the user asked; else it gives up, since agents may be at work by then. The app is
 // first copied beside target and checked there, then the two are exchanged in one step, so
 // target is always a whole app: the old one if the copy fails, the old one again if start
 // fails (and that version is not installed again on its own).
-func (u *Updater) Install(target string, start func() error) error {
+func (u *Updater) Install(target string, wait bool, start func(version string) error) error {
+	if wait {
+		u.opMu.Lock()
+	} else if !u.opMu.TryLock() {
+		return errChecking
+	}
+	defer u.opMu.Unlock()
 	v := u.Ready()
 	if v == "" {
 		return errors.New("no update is ready")
 	}
-	beside := filepath.Join(filepath.Dir(target), ".UCU-update.app")
+	beside := recoveryCopy(target)
 	if filepath.Clean(target) == beside {
 		u.requireManual(v, "recovery")
 		return fmt.Errorf("running from the recovery copy at %s", beside)
@@ -76,7 +87,7 @@ func (u *Updater) Install(target string, start func() error) error {
 		}
 		return fmt.Errorf("exchanging %s for the new version: %w", target, err)
 	}
-	if err := start(); err != nil {
+	if err := start(v); err != nil {
 		if serr := swap(beside, target); serr != nil {
 			keep = true
 			u.requireManual(v, "recovery")

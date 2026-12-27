@@ -91,5 +91,5 @@ func (d *daemon) installUpdate(ifIdle bool, wantVersion string) bool {
 		return false
 	}
 	bundle, _ := fileutil.AppBundle(exe)
-	return d.runInstall(bundle, wantVersion)
+	return d.runInstall(bundle, wantVersion, ifIdle)
 }

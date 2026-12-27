@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"ucu/internal/identity"
 )
@@ -147,7 +148,7 @@ func TestInstall(t *testing.T) {
 	t.Run("new version takes over", func(t *testing.T) {
 		u := ready(t)
 		target := fakeApp(t, t.TempDir(), identity.BundleID, "0.1.0", "old")
-		if err := u.Install(target, func() error { return nil }); err != nil {
+		if err := u.Install(target, true, func(string) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
 		if got := marker(t, target); got != "new" {
@@ -161,7 +162,7 @@ func TestInstall(t *testing.T) {
 		u := ready(t)
 		target := fakeApp(t, t.TempDir(), identity.BundleID, "0.1.0", "old")
 		var during string
-		err := u.Install(target, func() error {
+		err := u.Install(target, true, func(string) error {
 			during = marker(t, target)
 			return errors.New("no answer")
 		})
@@ -190,7 +191,7 @@ func TestInstall(t *testing.T) {
 		}
 		defer os.Chmod(dir, 0o755)
 		started := false
-		if err := u.Install(target, func() error { started = true; return nil }); err == nil {
+		if err := u.Install(target, true, func(string) error { started = true; return nil }); err == nil {
 			t.Fatal("Install succeeded")
 		}
 		if started || marker(t, target) != "old" {
@@ -211,7 +212,7 @@ func TestInstallPreservesRecoveryCopy(t *testing.T) {
 	beside := filepath.Join(dir, ".UCU-update.app")
 	u := ready(t)
 	u.running, _ = os.Stat(filepath.Join(target, "Contents", "MacOS", "ucu"))
-	err := u.Install(target, func() error {
+	err := u.Install(target, true, func(string) error {
 		if err := os.Rename(target, target+".broken"); err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +224,7 @@ func TestInstallPreservesRecoveryCopy(t *testing.T) {
 	if err := os.Rename(target+".broken", target); err != nil {
 		t.Fatal(err)
 	}
-	if err := u.Install(target, func() error { return nil }); err == nil {
+	if err := u.Install(target, true, func(string) error { return nil }); err == nil {
 		t.Error("overwrote the recovery copy")
 	}
 	if marker(t, beside) != "old" || u.Manual() != "recovery" {
@@ -243,11 +244,11 @@ func TestInstallAfterManualReinstall(t *testing.T) {
 	u.running, _ = os.Stat(filepath.Join(target, "Contents", "MacOS", "ucu"))
 	verify := u.verify
 	u.verify = Verify
-	if err := u.Install(target, func() error { return nil }); err == nil || marker(t, beside) != "old" {
+	if err := u.Install(target, true, func(string) error { return nil }); err == nil || marker(t, beside) != "old" {
 		t.Fatal("an ad-hoc signature allowed deleting the backup")
 	}
 	u.verify = verify
-	if err := u.Install(target, func() error { return nil }); err != nil {
+	if err := u.Install(target, true, func(string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if marker(t, target) != "new" || u.Manual() != "" {
@@ -288,5 +289,114 @@ func TestNewCleansUpInterruptedDownloadWhileKeepingStagedApp(t *testing.T) {
 	}
 	if _, err := os.Stat(restarted.staged()); err != nil {
 		t.Fatalf("verified staged app was lost: %v", err)
+	}
+}
+
+// The user did what the panel asked after a failed update: it must not keep asking.
+func TestManualStepsDoneAreNotAskedAgain(t *testing.T) {
+	restart := func(u *Updater, target string) *Updater {
+		again := newDarwin(u.dir, u.current, u.feed, func(app, version string) error { return nil })
+		again.settleManual(target)
+		return again
+	}
+	t.Run("old app put back", func(t *testing.T) {
+		target := fakeApp(t, t.TempDir(), identity.BundleID, "0.1.0", "old")
+		u := ready(t)
+		if err := u.Install(target, true, func(string) error {
+			if err := os.Rename(target, target+".broken"); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("no answer")
+		}); err == nil || u.Manual() != "recovery" {
+			t.Fatalf("Install = %v, Manual = %q", err, u.Manual())
+		}
+		if err := os.Rename(target+".broken", target); err != nil {
+			t.Fatal(err)
+		}
+		if again := restart(u, target); again.Manual() != "recovery" {
+			t.Fatal("the hint went away with the old app still beside")
+		}
+		if err := os.RemoveAll(target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(recoveryCopy(target), target); err != nil {
+			t.Fatal(err)
+		}
+		broken := newDarwin(u.dir, u.current, u.feed, func(app, version string) error {
+			if app == target {
+				return errors.New("damaged")
+			}
+			return nil
+		})
+		if broken.settleManual(target); broken.Manual() != "recovery" {
+			t.Fatal("the hint went away for an app that does not verify")
+		}
+		again := restart(u, target)
+		if again.Manual() != "" || again.Ready() != "" || again.failed() != "9.9.9" {
+			t.Fatalf("Manual = %q, Ready = %q, failed = %q", again.Manual(), again.Ready(), again.failed())
+		}
+	})
+	t.Run("moved to a folder that can be written", func(t *testing.T) {
+		target := fakeApp(t, t.TempDir(), identity.BundleID, "0.1.0", "old")
+		if err := os.Chmod(filepath.Dir(target), 0o555); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(filepath.Dir(target), 0o755)
+		u := ready(t)
+		if err := u.Install(target, true, func(string) error { return nil }); err == nil || u.Manual() != "manual" {
+			t.Fatalf("Install = %v, Manual = %q", err, u.Manual())
+		}
+		if again := restart(u, target); again.Manual() != "manual" {
+			t.Fatal("the hint went away while the folder is read-only")
+		}
+		moved := fakeApp(t, t.TempDir(), identity.BundleID, "0.1.0", "old")
+		again := restart(u, moved)
+		if again.Manual() != "" || again.Ready() != "9.9.9" {
+			t.Fatalf("Manual = %q, Ready = %q", again.Manual(), again.Ready())
+		}
+		if err := again.Install(moved, false, func(string) error { return nil }); err != nil || marker(t, moved) != "new" {
+			t.Fatalf("Install = %v, installed %q", err, marker(t, moved))
+		}
+	})
+}
+
+// A check that finds a newer release while the downloaded one is copied into place must not
+// replace it then, and the version waited for is the one installed.
+func TestCheckAndInstallDoNotMix(t *testing.T) {
+	u := ready(t)
+	target := fakeApp(t, t.TempDir(), identity.BundleID, "0.1.0", "old")
+	u.verify = func(app, version string) error {
+		if app == recoveryCopy(target) { // copied, about to be exchanged
+			feed(t, "9.9.10", fakeApp(t, t.TempDir(), identity.BundleID, "9.9.10", "newer"), 0)
+			u.feed = FeedURL()
+			if err := u.Check(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil
+	}
+	var started string
+	if err := u.Install(target, true, func(v string) error { started = v; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := marker(t, target); got != "new" || started != "9.9.9" || u.Ready() != "" {
+		t.Fatalf("installed %q, started %q, Ready = %q", got, started, u.Ready())
+	}
+
+	u = ready(t)
+	u.opMu.Lock() // a download going on
+	if err := u.Install(target, false, func(string) error { return nil }); !errors.Is(err, errChecking) || u.Ready() != "9.9.9" {
+		t.Fatalf("an automatic install during a check: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- u.Install(target, true, func(string) error { return nil }) }()
+	select {
+	case err := <-done:
+		t.Fatalf("the user's install did not wait for the check: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	u.opMu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

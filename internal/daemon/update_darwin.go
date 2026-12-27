@@ -33,10 +33,13 @@ func (d *daemon) updateStatus() string {
 	return "Updates: checked daily"
 }
 
-func (d *daemon) runInstall(bundle, _ string) bool {
-	v := d.updater.Ready()
-	log.Printf("update: installing %s in place of %s", v, bundle)
-	err := d.updater.Install(bundle, func() error { return d.handOver(v) })
+func (d *daemon) runInstall(bundle, _ string, ifIdle bool) bool {
+	var v string
+	err := d.updater.Install(bundle, !ifIdle, func(version string) error {
+		v = version
+		log.Printf("update: installed %s in place of %s, starting it", v, bundle)
+		return d.handOver(v)
+	})
 	if err != nil {
 		log.Printf("update: %v", err)
 		d.ctl.SetUpdate(d.updater.Ready(), d.updater.Manual())

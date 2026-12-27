@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -30,21 +31,48 @@ func (t InstallTarget) HasExtension() bool {
 			continue
 		}
 		for _, file := range []string{"Preferences", "Secure Preferences"} {
-			data, err := os.ReadFile(filepath.Join(t.Profiles, profile.Name(), file))
-			if err != nil {
-				continue
-			}
-			var prefs struct {
-				Extensions struct{ Settings map[string]json.RawMessage }
-			}
-			if json.Unmarshal(data, &prefs) == nil {
-				if entry := prefs.Extensions.Settings[ExtensionID]; len(entry) > 0 && entry[0] == '{' {
-					return true
-				}
+			if registers(filepath.Join(t.Profiles, profile.Name(), file)) {
+				return true
 			}
 		}
 	}
 	return false
+}
+
+// registration is what a preferences file said about the extension when last read. It is
+// looked at every 3 seconds while no extension is connected, and may be some megabytes.
+type registration struct {
+	modified time.Time
+	size     int64
+	found    bool
+}
+
+var registrations sync.Map // path -> registration
+
+func registers(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+	if last, ok := registrations.Load(path); ok {
+		if r := last.(registration); r.modified.Equal(info.ModTime()) && r.size == info.Size() {
+			return r.found
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var prefs struct {
+		Extensions struct{ Settings map[string]json.RawMessage }
+	}
+	found := false
+	if json.Unmarshal(data, &prefs) == nil {
+		entry := prefs.Extensions.Settings[ExtensionID]
+		found = len(entry) > 0 && entry[0] == '{'
+	}
+	registrations.Store(path, registration{info.ModTime(), info.Size(), found})
+	return found
 }
 
 // SetupLink is a browser process that answered the version handshake.

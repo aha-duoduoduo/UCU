@@ -212,6 +212,7 @@ func Serve(app bool) error {
 	if _, err := InstallExtension(); err != nil {
 		log.Printf("browser extension: %v", err)
 	}
+	d.startUpdates() // before any request, as doctor tells what it found
 	go d.accept()
 	go d.watchExtensionView()
 	go func() { // the first text recognition of a new build takes about a minute
@@ -224,7 +225,6 @@ func Serve(app bool) error {
 		log.Printf("running as part of the packaged app %s: what it writes to the registry stays in that app", p)
 	}
 	go tellFront(d.eng.Browser)
-	d.startUpdates()
 	platform.RunApp() // returns only through stop, which exits the process
 	return nil
 }

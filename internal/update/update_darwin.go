@@ -10,6 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
+
+	"ucu/internal/fileutil"
 )
 
 const (
@@ -24,7 +27,40 @@ func New(dir, current string) *Updater {
 	if feed == "" {
 		return nil
 	}
-	return newDarwin(dir, current, feed, Verify)
+	u := newDarwin(dir, current, feed, Verify)
+	if exe, err := fileutil.Executable(); err == nil {
+		if bundle, inApp := fileutil.AppBundle(exe); inApp {
+			u.settleManual(bundle)
+		}
+	}
+	return u
+}
+
+// settleManual drops what Manual asked of the user once they have done it, as seen at start:
+// the old app is back in its place (target) with no copy beside it, and the version that did
+// not start is not tried again; or target can be replaced now, as after moving it.
+func (u *Updater) settleManual(target string) {
+	reason := u.Manual()
+	if reason == "" || target == recoveryCopy(target) {
+		return
+	}
+	if _, err := os.Lstat(recoveryCopy(target)); !os.IsNotExist(err) {
+		return
+	}
+	switch reason {
+	case "recovery":
+		if err := u.verify(target, u.current); err != nil {
+			log.Printf("update: cannot verify the restored app: %v", err)
+			return
+		}
+		u.drop(u.Ready())
+	case "manual":
+		const writable = 2 // W_OK
+		if syscall.Access(filepath.Dir(target), writable) != nil || syscall.Access(target, writable) != nil {
+			return
+		}
+	}
+	_ = os.Remove(u.manualPath())
 }
 
 func newDarwin(dir, current, feed string, verify func(app, version string) error) *Updater {
@@ -72,6 +108,12 @@ func (u *Updater) cleanupDarwinTempFiles() {
 
 func (u *Updater) staged() string      { return filepath.Join(u.dir, appName) }
 func (u *Updater) manualPath() string  { return filepath.Join(u.dir, "manual") }
+
+// recoveryCopy is where the other version is during an install, beside the app.
+func recoveryCopy(target string) string {
+	return filepath.Join(filepath.Dir(target), ".UCU-update.app")
+}
+
 func (u *Updater) requireManual(version, reason string) {
 	_ = os.WriteFile(u.manualPath(), []byte(version+"\n"+reason), 0o600)
 }
