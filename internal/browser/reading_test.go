@@ -32,7 +32,7 @@ const event = { addListener() {}, removeListener() {} };
 const answered = (result) => { const r = { result }; queueMicrotask(() => r.onsuccess?.()); return r; };
 const store = { get: () => answered(), put: () => answered(), delete: () => answered(), getAllKeys: () => answered([]) };
 globalThis.indexedDB = { open: () => answered({ transaction: () => ({ objectStore: () => store }) }) };
-globalThis.chrome = { tabs: { onRemoved: event }, runtime: { onStartup: event }, webNavigation: { onCommitted: event }, scripting: {} };
+globalThis.chrome = { tabs: { onRemoved: event, onActivated: event }, windows: { onFocusChanged: event, getLastFocused: async () => ({}) }, runtime: { onStartup: event }, webNavigation: { onCommitted: event }, scripting: {} };
 const m = await import(pathToFileURL(process.argv[2]).href);
 `
 
@@ -109,5 +109,29 @@ assert.equal(refused.unread, 1, "the one that does not answer");
 assert.deepEqual([blocked.unread, buttons(blocked)], [0, 1]);
 assert.deepEqual([normal.unread, normal.lines.findIndex((l) => l.includes('"A"')) < normal.lines.findIndex((l) => l.includes('"B"'))], [0, true]);
 process.exit(0);
+`)
+}
+
+// On Windows a window that was sent keys in the background goes on calling itself focused:
+// the tab in it goes back all the same, unless UCU says that the user is in that window. It
+// stayed open behind the others after the session, and nothing told of it.
+func TestStagedTabGoesBackWhereTheBrowserClaimsFocus(t *testing.T) {
+	runChromeModule(t, "stage.js", `
+const mine = { id: 1, windowId: 10, index: 2, groupId: -1, title: "Mine", active: true }, theirs = { id: 2, windowId: 10, title: "Theirs", active: true };
+const windows = () => [{ id: 10, tabs: [theirs] }, ...(mine.windowId === 10 ? [] : [{ id: 11, focused: true, tabs: [mine] }])];
+Object.assign(chrome, {
+  tabGroups: { TAB_GROUP_ID_NONE: -1 },
+  windows: { WINDOW_ID_NONE: -1, onFocusChanged: event, get: async (id) => windows().find((w) => w.id === id), getAll: async () => windows(),
+    getLastFocused: async () => windows().at(-1), create: async () => ((mine.windowId = 11), { id: 11, focused: false }) },
+});
+Object.assign(chrome.tabs, { get: async () => mine, move: async (_, to) => (mine.windowId = to.windowId) });
+const used = await import(new URL("used.js", pathToFileURL(process.argv[2])).href);
+for (const [front, back] of [["Theirs - Chrome", true], ["", true], ["Mine - Chrome", false]]) {
+  mine.windowId = 10;
+  await m.stage(mine, null, true);
+  await used.front(front);
+  await m.unstage(1);
+  assert.equal(mine.windowId === 10, back, "the user in " + JSON.stringify(front));
+}
 `)
 }

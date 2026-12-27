@@ -1932,3 +1932,48 @@ func TestNothingFoundWhileThePageLoads(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+// A call and a program take one name for the same tab: a whole title goes before a part of one,
+// A tab whose own window is not found on the screen goes back to where it was: it stayed in
+// that window, out of its group, and nothing told of it.
+func TestTabGoesBackWhenItsWindowIsNotFound(t *testing.T) {
+	e := New(withRules(t, `{"allow": ["site:https://shop.example"]}`))
+	e.cursor = false
+	sent := fakeExtension(t, e.Browser, func(string) map[string]any {
+		return map[string]any{"windowId": 5, "fresh": true, "window": map[string]any{"x": 1, "y": 1, "w": 10, "h": 10}}
+	})
+	if _, _, err := e.stageTab("s", browser.At{TabID: 3, ExpectOrigin: "https://shop.example"}); err == nil {
+		t.Fatal("a window was found for a browser that has none")
+	}
+	for until := time.Now().Add(2 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if slices.ContainsFunc(sent(), func(c string) bool { return strings.HasPrefix(c, "unstage ") }) {
+			return
+		}
+		if time.Now().After(until) {
+			t.Fatalf("the tab was not sent back: %v", sent())
+		}
+	}
+}
+
+// A tab that was its group's only one goes back into a new group, which the end of the session
+// closes: told the old one after the extension had been reloaded, that left the tabs open.
+func TestSessionEndsWithTheGroupItsTabWentBackTo(t *testing.T) {
+	e := New(nil)
+	e.cursor = false
+	sent := fakeExtension(t, e.Browser, func(command string) map[string]any {
+		return map[string]map[string]any{"open": {"tabId": 3, "groupId": 41}, "unstage": {"done": true, "groupId": 42}}[command]
+	})
+	web := e.Browser.For(context.Background(), nil, nil)
+	if _, err := web.Open("https://shop.example/", e.tabGroup("s"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := web.Unstage(3, e.tabGroup("s")); err != nil {
+		t.Fatal(err)
+	}
+	if err := web.EndSession("s", []int{3}); err != nil {
+		t.Fatal(err)
+	}
+	if last := sent()[len(sent())-1]; !strings.HasPrefix(last, "endSession ") || !strings.Contains(last, `"groupId":42`) {
+		t.Errorf("the session ended with %s", last)
+	}
+}

@@ -92,7 +92,11 @@ func (e *Engine) stageTabMode(session string, at browser.At, requireWindow bool)
 				order()
 				return pid, platform.Window{}, nil
 			}
-			go e.unstage(at.TabID)
+			if st == nil {
+				go e.putBack(session, at.TabID) // it is in that window all the same
+			} else {
+				go e.unstage(at.TabID)
+			}
 			return 0, platform.Window{}, fmt.Errorf("the window made for tab %d was not found on the screen", at.TabID)
 		}
 		if st != nil {
@@ -131,7 +135,7 @@ func (e *Engine) flushDialogClose(session string, at browser.At) bool {
 		if tracked {
 			e.unstage(at.TabID)
 		} else {
-			_ = e.Browser.For(context.Background(), nil, nil).Unstage(at.TabID, e.tabGroup(session))
+			e.putBack(session, at.TabID)
 		}
 	}()
 	if win.ID != 0 {
@@ -193,7 +197,12 @@ func (e *Engine) unstage(tab int) {
 	}
 	st.back.Stop()
 	st.release()
-	_ = e.Browser.For(context.Background(), nil, nil).Unstage(tab, e.tabGroup(st.session))
+	e.putBack(st.session, tab)
+}
+
+// putBack has the extension take a tab out of the window made for it.
+func (e *Engine) putBack(session string, tab int) {
+	_ = e.Browser.For(context.Background(), nil, nil).Unstage(tab, e.tabGroup(session))
 }
 
 // unstageSession sends the session's staged tabs back, before its group closes with it.

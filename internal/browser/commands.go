@@ -662,7 +662,13 @@ func (c Calls) Stage(at At, group Group, opened bool, drawn []Rect) (Staged, err
 
 // Unstage has a tab Stage showed go back to the window it was in, into the session's group.
 func (c Calls) Unstage(tab int, group Group) error {
-	_, err := c.do("unstage", asks, At{TabID: tab, group: &group}, nil, nil)
+	var r struct {
+		GroupID *int `json:"groupId"` // a new one, when the group went away with its only tab
+	}
+	l, err := c.do("unstage", asks, At{TabID: tab, group: &group}, nil, &r)
+	if err == nil {
+		c.hub.grouped(l, group.Session, r.GroupID)
+	}
 	return err
 }
 

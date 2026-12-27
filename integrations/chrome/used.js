@@ -57,6 +57,12 @@ export async function lookedAt() {
   return { tab, away: last ? Math.max(0, Math.round((Date.now() - last) / 1000)) : -1 };
 }
 
+/**
+ * Whether the user is in a window of this browser, as UCU tells; undefined where it does not
+ * and the browser's own word for the window is good.
+ */
+export const userIn = (windowId) => (told === undefined ? undefined : focused?.id === windowId);
+
 function leave() {
   if (!focused) return;
   used.set(focused.tab, Date.now()); // they were in it until now

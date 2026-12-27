@@ -375,12 +375,18 @@ func (h *Hub) give(l *link, id *int) {
 
 func (h *Hub) giveOpened(l *link, session string, o *Opened) {
 	h.give(l, &o.ID)
-	if o.GroupID != nil {
-		who := l.profile()
-		h.mu.Lock()
-		h.groups[groupOf{session, who}] = *o.GroupID
-		h.mu.Unlock()
+	h.grouped(l, session, o.GroupID)
+}
+
+// grouped notes the group a tab of the session went into, nil when it went into none.
+func (h *Hub) grouped(l *link, session string, id *int) {
+	if id == nil {
+		return
 	}
+	who := l.profile()
+	h.mu.Lock()
+	h.groups[groupOf{session, who}] = *id
+	h.mu.Unlock()
 }
 
 // ownGroup is the session's tab group in the browser of l as last reported, nil when there is
@@ -582,10 +588,6 @@ const (
 
 // stallLook is how often a command without an answer is looked into.
 const stallLook = 300 * time.Millisecond
-
-// pageCommands wait for the page: a dialog it has open holds them up.
-var pageCommands = map[string]bool{"snapshot": true, "find": true, "elements": true, "rows": true, "name": true, "point": true,
-	"spots": true, "probe": true, "changes": true, "press": true, "hover": true, "unusable": true, "quiet": true, "click": true, "type": true, "scroll": true, "navigate": true, "close": true}
 
 // Held is a command that was sent and waits for something other than the extension: Cause.
 // It goes on once that is out of the way, and its answer still comes (Wait).

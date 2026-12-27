@@ -5,6 +5,7 @@
 // once the agent is done with it. The daemon keeps the window drawing while covered.
 
 import { CommandError } from "./inject.js";
+import { userIn } from "./used.js";
 
 const staged = new Map(); // tab id -> { windowId, from, index, group, own }: its own window, and where it was
 
@@ -77,7 +78,7 @@ export async function unstage(tabId) {
   const tab = s && (await chrome.tabs.get(tabId).catch(() => null));
   if (!tab || tab.windowId !== s.windowId) return { own: false }; // closed, or the user took it elsewhere
   const curWin = await chrome.windows.get(s.windowId).catch(() => null);
-  if (curWin?.focused && !s.createdFocused) return { own: false }; // the user focused this tab's window; leave it where they see it
+  if (userIn(s.windowId) ?? (curWin?.focused && !s.createdFocused)) return { own: false }; // the user focused this tab's window; leave it where they see it
   if (!(await chrome.windows.get(s.from).catch(() => null))) return { own: false };
   try {
     await chrome.tabs.move(tabId, { windowId: s.from, index: s.index });
