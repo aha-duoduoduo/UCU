@@ -70,8 +70,8 @@ var webUnchanged = map[webMode]string{
 	modeForeground: "The page shows no change. Look at it before trying again: what it did may show in no text.",
 }
 
-func (e *Engine) webPressIn(session string, id flexInt, w webPress) Result {
-	at, tab, err := e.webTab(session, id)
+func (e *Engine) webPressIn(session string, id flexInt, name flexTab, w webPress) Result {
+	at, tab, err := e.webTabFor(session, id, name, true)
 	if err != nil {
 		return e.webFailed(err)
 	}
@@ -298,6 +298,9 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 	if err != nil {
 		return "", false, err
 	}
+	if err := e.approveEmbedded(session, at, spots.DropSites, "that site", "the drag would end"); err != nil {
+		return "", false, fmt.Errorf("nothing was pressed: %w", err)
+	}
 	if w.moves() && needsDropConfirm(w, at.ExpectTo, spots.Drop) {
 		dropAgreed, err := e.webConfirmDrop(session, at, tab, spots.Drop, fmt.Sprintf("drop:%d:%d:%g:%g", w.from, w.to, w.dx, w.dy))
 		*agreed = mergeAgreed(*agreed, dropAgreed)
@@ -441,14 +444,6 @@ func (e *Engine) webDrag(session string, a webDragArgs) Result {
 	if a.ToElement == 0 && a.DX == 0 && a.DY == 0 {
 		return errorResult("pass to_element, or dx and dy (CSS pixels from where the drag starts)")
 	}
-	tabID := a.TabID
-	if tabID == 0 {
-		id, err := e.resolveTabName(session, a.Tab, true)
-		if err != nil {
-			return e.webFailed(err)
-		}
-		tabID = flexInt(id)
-	}
 	o, mode, err := a.press()
 	if err != nil {
 		return errorResult("%v", err)
@@ -459,5 +454,5 @@ func (e *Engine) webDrag(session string, a webDragArgs) Result {
 	} else if a.DX != 0 || a.DY != 0 {
 		verb += fmt.Sprintf(" moved by %g,%g px", a.DX, a.DY)
 	}
-	return e.webPressIn(session, tabID, webPress{from: int(a.Element), to: int(a.ToElement), dx: a.DX, dy: a.DY, opts: o, mode: mode, verb: verb})
+	return e.webPressIn(session, a.TabID, a.Tab, webPress{from: int(a.Element), to: int(a.ToElement), dx: a.DX, dy: a.DY, opts: o, mode: mode, verb: verb})
 }

@@ -33,17 +33,18 @@ var errNoSite = errors.New("only http and https pages can be read or operated")
 // approveSite asks the user, if they have not decided yet, whether agents may use
 // the site. raw is an origin or a full URL; the origin is returned.
 func (e *Engine) approveSite(session, raw string) (string, error) {
-	return e.approve(session, raw, false)
+	return e.approve(session, raw, "")
 }
 
 // approveFound is approveSite for a site the agent did not name itself: that the tab it was
 // told of is on it, say. The user is asked for the site by name; what the agent hears of a no
 // does not name it.
 func (e *Engine) approveFound(session, raw string) (string, error) {
-	return e.approve(session, raw, true)
+	return e.approve(session, raw, "the site this tab is on")
 }
 
-func (e *Engine) approve(session, raw string, unnamed bool) (string, error) {
+// approve calls the site what `unnamed` says, "" for by its name.
+func (e *Engine) approve(session, raw, unnamed string) (string, error) {
 	s, ok := siteOf(raw)
 	if !ok {
 		return "", errNoSite
@@ -51,8 +52,8 @@ func (e *Engine) approve(session, raw string, unnamed bool) (string, error) {
 	if e.ctl != nil {
 		start := time.Now()
 		err := e.ctl.Approve(e.ctx, session, e.clientOf(session), s.subject())
-		if err != nil && unnamed && strings.Contains(err.Error(), s.name()) {
-			err = errors.New(strings.ReplaceAll(err.Error(), s.name(), "the site this tab is on"))
+		if err != nil && unnamed != "" && strings.Contains(err.Error(), s.name()) {
+			err = errors.New(strings.ReplaceAll(err.Error(), s.name(), unnamed))
 		}
 		if err := e.heard(start, err); err != nil {
 			return "", err

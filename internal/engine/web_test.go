@@ -844,7 +844,7 @@ func TestWebDragConfirmsDropPointByOffset(t *testing.T) {
 		return map[string]any{"done": true}
 	})
 
-	r := e.webPressIn("s1", 3, webPress{from: 1, dx: 200, dy: 0, mode: modePage, reach: true, verb: "Dragged element 1"})
+	r := e.webPressIn("s1", 3, "", webPress{from: 1, dx: 200, dy: 0, mode: modePage, reach: true, verb: "Dragged element 1"})
 	if !r.IsError || pressed {
 		t.Fatalf("expected offset drag onto Delete zone to be cancelled before press; isError=%v pressed=%v text=%s", r.IsError, pressed, r.Text)
 	}
@@ -1006,7 +1006,7 @@ func TestWebPressWindowAndForegroundCancelBeforeReleaseWhenDropChanges(t *testin
 				return nil
 			}
 
-			r := e.webPressIn("s1", 3, webPress{from: 1, dx: 200, dy: 0, mode: mode, reach: true, verb: "Dragged element 1"})
+			r := e.webPressIn("s1", 3, "", webPress{from: 1, dx: 200, dy: 0, mode: mode, reach: true, verb: "Dragged element 1"})
 			if !r.IsError || releaseErr == nil {
 				t.Fatalf("expected drag to be cancelled before release when drop target swapped mid-drag; isError=%v releaseErr=%v text=%s", r.IsError, releaseErr, r.Text)
 			}
@@ -1275,7 +1275,7 @@ func TestWebPressForegroundUserTakeoverDuringReleaseCheck(t *testing.T) {
 				return platform.UnwrapRetreat(releaseErr)
 			}
 
-			r := e.webPressIn("s1", 3, webPress{from: 1, dx: 200, dy: 0, mode: modeForeground, reach: true, verb: "Dragged element 1"})
+			r := e.webPressIn("s1", 3, "", webPress{from: 1, dx: 200, dy: 0, mode: modeForeground, reach: true, verb: "Dragged element 1"})
 			if !r.IsError {
 				t.Fatalf("expected drag error after takeover; got success: %s", r.Text)
 			}
@@ -1432,7 +1432,7 @@ func TestWebDragDoesNotRetryAfterPressStarted(t *testing.T) {
 				return platform.UnwrapRetreat(before(len(pts)))
 			}
 
-			r := e.webPressIn("s1", 3, webPress{from: 1, to: 2, mode: mode, reach: true, verb: "Dragged element 1 to element 2"})
+			r := e.webPressIn("s1", 3, "", webPress{from: 1, to: 2, mode: mode, reach: true, verb: "Dragged element 1 to element 2"})
 			if !r.IsError {
 				t.Fatalf("expected drag error when destination shifted before release; got %s", r.Text)
 			}
@@ -1934,6 +1934,28 @@ func TestNothingFoundWhileThePageLoads(t *testing.T) {
 }
 
 // A call and a program take one name for the same tab: a whole title goes before a part of one,
+// While agents are paused a drag names no tabs: told by name, it listed those that fit first.
+func TestPausedDragNamesNoTabs(t *testing.T) {
+	ctl := withRules(t, `{"allow": ["site:https://shop.example"], "confirm_risky": false}`)
+	e := New(ctl)
+	sent := fakeExtension(t, e.Browser, func(string) map[string]any {
+		return map[string]any{"tabs": []map[string]any{
+			{"tabId": 11, "title": "Orders", "url": "https://shop.example/1", "origin": "https://shop.example"},
+			{"tabId": 12, "title": "Orders", "url": "https://shop.example/2", "origin": "https://shop.example"},
+		}}
+	})
+	ctl.SetPaused(true)
+	hold := 1.0
+	for _, r := range []Result{
+		e.webDrag("s", webDragArgs{Tab: "Orders", Element: 1, DX: 5}),
+		e.webClick("s", webClickArgs{Tab: "Orders", Element: 1, Hold: &hold}),
+	} {
+		if !r.IsError || strings.Contains(r.Text, "shop.example") || len(sent()) > 0 {
+			t.Errorf("sent %v, told: %s", sent(), r.Text)
+		}
+	}
+}
+
 // A tab whose own window is not found on the screen goes back to where it was: it stayed in
 // that window, out of its group, and nothing told of it.
 func TestTabGoesBackWhenItsWindowIsNotFound(t *testing.T) {

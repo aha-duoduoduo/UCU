@@ -312,16 +312,12 @@ func (e *Engine) webFrame(session string, at browser.At, element int) (browser.A
 	if err != nil {
 		return at, err
 	}
+	if err := e.approveEmbedded(session, at, f.Chain, "", fmt.Sprintf("element %d is", element)); err != nil {
+		return at, err
+	}
 	for _, site := range f.Chain {
 		if site == at.ExpectOrigin {
 			continue
-		}
-		if _, err := e.approveSite(session, site); err != nil {
-			why := fmt.Errorf("element %d is in a page embedded in this one from another site: %w", element, err)
-			if e.siteRefused(session, site) {
-				why = fmt.Errorf("%w. The rest of the page can be used as before", why)
-			}
-			return at, why
 		}
 		if !slices.Contains(at.Frames, site) {
 			at.Frames = append(at.Frames, site)
@@ -329,6 +325,24 @@ func (e *Engine) webFrame(session string, at browser.At, element int) (browser.A
 	}
 	at.DocumentID, at.Sites, at.FrameURLs = f.DocumentID, f.Chain, f.URLs
 	return at, nil
+}
+
+// approveEmbedded approves the sites of an embedded page that something, what, is in. unnamed
+// is what the agent hears of a site it may not know of (approve).
+func (e *Engine) approveEmbedded(session string, at browser.At, sites []string, unnamed, what string) error {
+	for _, site := range sites {
+		if site == at.ExpectOrigin {
+			continue
+		}
+		if _, err := e.approve(session, site, unnamed); err != nil {
+			why := fmt.Errorf("%s in a page embedded in this one from another site: %w", what, err)
+			if e.siteRefused(session, site) {
+				why = fmt.Errorf("%w. The rest of the page can be used as before", why)
+			}
+			return why
+		}
+	}
+	return nil
 }
 
 type webReadArgs struct {
@@ -750,7 +764,7 @@ func (e *Engine) webClick(session string, a webClickArgs) Result {
 		if err != nil {
 			return errorResult("%v", err)
 		}
-		return e.webPressIn(session, tabID, webPress{from: int(a.Element), opts: o, mode: mode, verb: verb, reach: !a.Force})
+		return e.webPressIn(session, a.TabID, a.Tab, webPress{from: int(a.Element), opts: o, mode: mode, verb: verb, reach: !a.Force})
 	}
 	return e.webAct(session, webStep{tab: a.TabID, tabName: a.Tab, element: a.Element, kind: actClick, act: func(web browser.Calls, at browser.At) (webDone, error) {
 		done, err := web.Click(at, int(a.Element), a.Force, e.webSettle(60, 40), e.tabGroup(session))

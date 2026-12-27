@@ -281,6 +281,19 @@ export async function readRows(args, within) {
   return { rows: read.flatMap((one) => one?.rows ?? []), unread, loading: whole.loading || read.some((one) => one?.loading) };
 }
 
+/**
+ * The sites of the page embedded in the document at `index` (of window.frames; -1 for one in a
+ * shadow tree, which has none there), or of all those it can be: its own and those around it.
+ */
+export async function sitesAt({ tabId, documentId }, index) {
+  const tree = await frameTree(tabId);
+  const around = documentId ? [...tree.values()].find((frame) => frame.documentId === documentId) : tree.get(0);
+  const under = [...tree.values()].filter((frame) => frame.frameId !== 0 && frame.parentFrameId === around?.frameId);
+  const signs = await Promise.all(under.map((frame) => signOf({ tabId, documentId: frame.documentId }).catch(() => null)));
+  const there = under.filter((_, i) => signs[i]?.index === index);
+  return [...new Set((there.length > 0 ? there : under).flatMap((frame) => frame.chain.map((site) => site ?? "")))];
+}
+
 /** Whether the tab's page shows an embedded page of one of the sites in `kept`, or a page with one in it. */
 export async function keptInView(tabId, kept) {
   const tree = await frameTree(tabId);

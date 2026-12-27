@@ -11,7 +11,7 @@
 
 import { addToGroup, closeGroup, groupWindow, sessionGroup } from "./groups.js";
 import { unwatchDialogs, watchDialogs } from "./dialogs.js";
-import { frameOfElement, frameTree, linesOf, originOf, readDocuments, keptInView, readRows, sitesIn, throughParents } from "./frames.js";
+import { frameOfElement, frameTree, linesOf, originOf, readDocuments, keptInView, readRows, sitesAt, sitesIn, throughParents } from "./frames.js";
 import { CommandError, inject, ready, runInPage, signOf } from "./inject.js";
 import { findLines, listing } from "./listing.js";
 import { cancelCall, changesSince, quietFor } from "./collect.js";
@@ -628,6 +628,8 @@ const handlers = {
       }
     }
     const spots = await runInPage(args, spotsOf, [args.element, args.to ?? 0, Number(args.dx) || 0, Number(args.dy) || 0, part, { call: "", expect: args.expect, expectTo: args.expectTo }, args.dropCheck ?? null]);
+    // What the window gets is let go in the embedded page there, events made in the page are not.
+    if (args.real && spots.drop?.frame !== undefined) spots.dropSites = await sitesAt(args, spots.drop.frame);
     const win = await chrome.windows.get(tab.windowId);
     if (!tab.active || win.state === "minimized") return { ...spots, visible: false };
     const zoom = await chrome.tabs.getZoom(args.tabId).catch(() => 1);

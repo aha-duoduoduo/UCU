@@ -825,7 +825,9 @@ export function spotsOf(expectOrigin, from, to, dx, dy, part, ask, dropCheck) {
       dropId = (__ucu.nextDropId = (__ucu.nextDropId ?? 0) + 1);
       dropIds.set(target, dropId);
     }
-    return { ...sub, dropId };
+    // What lies in an embedded page is not seen from here, only which one it is.
+    const frame = hit.matches("iframe,frame") ? [...Array(window.length).keys()].find((i) => window[i] === hit.contentWindow) ?? -1 : undefined;
+    return { ...sub, dropId, frame };
   };
   if (dropCheck) {
     if (!globalThis.__ucu) return { error: "stale_element", message: "page state is gone; read the page again" };
