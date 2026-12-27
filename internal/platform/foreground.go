@@ -83,9 +83,9 @@ func WindowFrame(pid int, wid uint32) (x, y, w, h float64, ok bool) {
 	}
 	return float64(cx), float64(cy), float64(cw), float64(ch), true
 }
-func SecureEntry() bool                 { return C.ucu_secure_entry() != 0 }
-func InputInterrupted() bool            { return C.ucu_interrupted() != 0 }
-func PlacePointer(x, y float64)         { C.ucu_place_pointer(C.double(x), C.double(y)) }
+func SecureEntry() bool         { return C.ucu_secure_entry() != 0 }
+func InputInterrupted() bool    { return C.ucu_interrupted() != 0 }
+func PlacePointer(x, y float64) { C.ucu_place_pointer(C.double(x), C.double(y)) }
 func HIDClick(x, y float64, button, nth int) {
 	if nth <= 1 {
 		PlacePointer(x, y)

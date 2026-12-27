@@ -28,26 +28,26 @@ import (
 
 // Platform hooks for document dirty-marking and single-line commit; variables for tests.
 var (
-	docNeedsDirtyMark       = platform.NeedsDocumentDirtyMark
+	docNeedsDirtyMark        = platform.NeedsDocumentDirtyMark
 	docNeedsSingleLineCommit = platform.NeedsSingleLineEditCommit
-	docQuiet                = platform.Quiet
-	docWindowPath           = platform.AXWindowDocument
-	docWindowHasUI          = platform.AXWindowHasDocumentUI
-	docWindowEdited         = platform.AXWindowEdited
-	docFocusedWindow        = platform.AXFocusedWindow
-	docKeysTo               = platform.AXKeysTo
-	docKeyWindow            = platform.KeyWindow
-	docFocusElement         = focusElement
-	docCollapseCaret        = platform.AXCollapseCaret
-	docTextSelection        = platform.AXTextSelection
-	docSelectWholeText      = platform.AXSelectWholeText
-	docUnfocus              = platform.AXUnfocus
-	docElementFocused       = platform.AXElementFocused
-	docKeymap               = platform.Keymap
-	docStatFile             = os.Stat
-	docReadFile             = os.ReadFile
-	docBelongsTo            = platform.BelongsTo
-	docInFront              = func(pid int) bool { return inFront(pid) || frontmostPID() == pid }
+	docQuiet                 = platform.Quiet
+	docWindowPath            = platform.AXWindowDocument
+	docWindowHasUI           = platform.AXWindowHasDocumentUI
+	docWindowEdited          = platform.AXWindowEdited
+	docFocusedWindow         = platform.AXFocusedWindow
+	docKeysTo                = platform.AXKeysTo
+	docKeyWindow             = platform.KeyWindow
+	docFocusElement          = focusElement
+	docCollapseCaret         = platform.AXCollapseCaret
+	docTextSelection         = platform.AXTextSelection
+	docSelectWholeText       = platform.AXSelectWholeText
+	docUnfocus               = platform.AXUnfocus
+	docElementFocused        = platform.AXElementFocused
+	docKeymap                = platform.Keymap
+	docStatFile              = os.Stat
+	docReadFile              = os.ReadFile
+	docBelongsTo             = platform.BelongsTo
+	docInFront               = func(pid int) bool { return inFront(pid) || frontmostPID() == pid }
 )
 
 type singleLineStatus int

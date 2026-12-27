@@ -42,18 +42,18 @@ type docEditTestEnv struct {
 	origBelongsTo     func(int, uint32, uint32) bool
 	origInFront       func(int) bool
 
-	origSeeNode    func(target, int) (*platform.Node, error)
-	origFocusedIn  func(int, uint32) *platform.Node
-	origKeysToVar  func(int, uint32) uint32
-	origOwnWindow  func(int, uint32) bool
-	origWindowsOf  func(int) ([]platform.Window, error)
-	origPrepareKey func(int, bool) (int, error)
-	origKeyEvent      func(int, int, uint64, bool)
-	origUnicode       func(int, string)
-	origUserIdle      func() float64
-	origComposing     func(int) bool
-	origKeyboardWin   func() uint32
-	origKeyboardIn    func(int, uint32) bool
+	origSeeNode     func(target, int) (*platform.Node, error)
+	origFocusedIn   func(int, uint32) *platform.Node
+	origKeysToVar   func(int, uint32) uint32
+	origOwnWindow   func(int, uint32) bool
+	origWindowsOf   func(int) ([]platform.Window, error)
+	origPrepareKey  func(int, bool) (int, error)
+	origKeyEvent    func(int, int, uint64, bool)
+	origUnicode     func(int, string)
+	origUserIdle    func() float64
+	origComposing   func(int) bool
+	origKeyboardWin func() uint32
+	origKeyboardIn  func(int, uint32) bool
 }
 
 func setupDocEditHooks(t *testing.T) {

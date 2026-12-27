@@ -74,13 +74,13 @@ type Waiting struct {
 
 // Event goes to subscribers: snapshot first, then what opens and closes.
 type Event struct {
-	Type     string     `json:"type"`               // snapshot, request.opened, request.updated, request.closed, request.auto
-	Requests *[]Waiting `json:"requests,omitempty"` // in a snapshot, also when empty
-	Request  *Waiting   `json:"request,omitempty"`
-	ID       string     `json:"id,omitempty"`
-	Reason    string `json:"reason,omitempty"`    // answered, answered_on_mac, dismissed, expired
-	Action    string `json:"action,omitempty"`    // the button that took effect
-	SaveError string `json:"saveError,omitempty"` // why an "always" choice could not be saved
+	Type      string     `json:"type"`               // snapshot, request.opened, request.updated, request.closed, request.auto
+	Requests  *[]Waiting `json:"requests,omitempty"` // in a snapshot, also when empty
+	Request   *Waiting   `json:"request,omitempty"`
+	ID        string     `json:"id,omitempty"`
+	Reason    string     `json:"reason,omitempty"`    // answered, answered_on_mac, dismissed, expired
+	Action    string     `json:"action,omitempty"`    // the button that took effect
+	SaveError string     `json:"saveError,omitempty"` // why an "always" choice could not be saved
 
 	// CallWaiting says a call is still waiting for this answer. When false the agent has
 	// moved on, and only a message from the subscriber brings it back.
@@ -160,9 +160,9 @@ type prompt struct {
 	subject, subjectName                string   // an approval's app or site
 	subjects                            []string // apps or sites that must stay allowed for non-approval prompts
 	places                              []string // window, tab, or cross-channel scopes of a dangerous_action prompt
-	badge, tint                         string  // the Mac's banner: the icon's corner, and a color for a warning
-	remoteBody                          string  // what subscribers read when it differs from the Mac's message
-	origin                              Origin // who asked (callerOf)
+	badge, tint                         string   // the Mac's banner: the icon's corner, and a color for a warning
+	remoteBody                          string   // what subscribers read when it differs from the Mac's message
+	origin                              Origin   // who asked (callerOf)
 	env                                 map[string]string
 	outlives                            bool // while a subscriber can answer, it stays after the call returns
 	buttons                             []button

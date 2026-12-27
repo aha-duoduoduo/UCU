@@ -170,7 +170,9 @@ func TestSoleRequester(t *testing.T) {
 // updated password field coordinates; a failure after input started is never retried.
 func TestFillHostedRereadsAfterDialogMoves(t *testing.T) {
 	oldDlg, oldParse, oldInput, oldAuth := sysDialogs, parseHostedFn, watchDialogInput, watchDialogAuth
-	t.Cleanup(func() { sysDialogs, parseHostedFn, watchDialogInput, watchDialogAuth = oldDlg, oldParse, oldInput, oldAuth })
+	t.Cleanup(func() {
+		sysDialogs, parseHostedFn, watchDialogInput, watchDialogAuth = oldDlg, oldParse, oldInput, oldAuth
+	})
 	var watchStarts int
 	watchDialogInput = func(int, uint32) (func() bool, bool, func()) {
 		watchStarts++
@@ -789,10 +791,10 @@ func TestRetryAlwaysClearsPriorSaveError(t *testing.T) {
 
 // A password dialog whose submit button starts disabled while the password field is empty
 // (such as Touch ID -> Use Password on macOS) enables that button once filled:
-// - if a wrong password clears the field and disables OK again before the user cancels, it must
-//   reject immediately (never treating empty-field OK disable as verified acceptance);
-// - even if SecureEmpty is not observed before OK disables and the dialog disappears without
-//   attributed auth acceptance, it must never return fillAccepted.
+//   - if a wrong password clears the field and disables OK again before the user cancels, it must
+//     reject immediately (never treating empty-field OK disable as verified acceptance);
+//   - even if SecureEmpty is not observed before OK disables and the dialog disappears without
+//     attributed auth acceptance, it must never return fillAccepted.
 func TestFillDialogObservesSubmitButtonThatStartedDisabled(t *testing.T) {
 	origFind, origFill, origPress := findSystemDialog, fillSysDialog, pressSysDialog
 	origSys, origInput, origAuth := sysDialogs, watchDialogInput, watchDialogAuth

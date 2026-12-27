@@ -1154,7 +1154,10 @@ func (e *Engine) crossDragReport(
 		srcLine = fmt.Sprintf("Source (%s): window list changed.%s", src.app.Name, openedSrc)
 	case srcOnlyFocus:
 		srcLine = fmt.Sprintf("Source (%s): only selection or focus changed (normal for a copy, or if nothing moved).", src.app.Name)
-	case srcProbe != nil && func() bool { c := comparePictures(srcProbe.png, srcPNG, srcProbe.px, srcProbe.py); return c.near || c.far }():
+	case srcProbe != nil && func() bool {
+		c := comparePictures(srcProbe.png, srcPNG, srcProbe.px, srcProbe.py)
+		return c.near || c.far
+	}():
 		srcLine = fmt.Sprintf("Source (%s): window picture changed.", src.app.Name)
 	default:
 		srcLine = fmt.Sprintf("Source (%s): no visible change.", src.app.Name)

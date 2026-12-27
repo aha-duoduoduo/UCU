@@ -224,7 +224,7 @@ var (
 	keyboardStays  = platform.KeyboardStaysIn
 	windowThere    = platform.WindowAt
 	windowFrame    = platform.WindowFrame
-	windowApart      = func(t target, other uint32) bool {
+	windowApart    = func(t target, other uint32) bool {
 		if platform.BelongsTo(t.app.PID, t.win.ID, other) {
 			return false
 		}

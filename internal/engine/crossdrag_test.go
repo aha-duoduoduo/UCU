@@ -254,7 +254,9 @@ func TestCrossDragRunChecksAndCancellation(t *testing.T) {
 	crossMouseLoc = func() (float64, float64) { return curX, curY }
 	crossWarpMouse = func(x, y float64) { warpedTo = [2]float64{x, y} }
 	crossReleaseMods = func() {}
-	crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+	crossScreens = func() ([]platform.Screen, error) {
+		return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+	}
 	crossKeysOnlyTo = func(int) func() { return func() {} }
 	crossAdminHolds = func() error { return nil }
 	crossFrontmostPID = func() int { return 100 }
@@ -417,7 +419,9 @@ func TestCrossDragUserTakeoverStopsCleanly(t *testing.T) {
 			}
 			crossWarpMouse = func(float64, float64) { warps++ }
 			crossReleaseMods = func() {}
-			crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+			crossScreens = func() ([]platform.Screen, error) {
+				return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+			}
 			crossKeysOnlyTo = func(int) func() { return func() {} }
 			crossAdminHolds = func() error { return nil }
 			crossFrontmostPID = func() int {
@@ -560,7 +564,9 @@ func TestCrossDragDesktopControlCoveredByThirdPartyRefused(t *testing.T) {
 	crossHIDCombo = func(int, uint64) {}
 	crossWarpMouse = func(float64, float64) {}
 	crossReleaseMods = func() {}
-	crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+	crossScreens = func() ([]platform.Screen, error) {
+		return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+	}
 	crossKeysOnlyTo = func(int) func() { return func() {} }
 	crossAdminHolds = func() error { return nil }
 	crossFrontmostPID = func() int { return 100 }
@@ -847,7 +853,9 @@ func TestCrossDragBothEndScopesAndNestedPaymentChain(t *testing.T) {
 	crossMouseLoc = func() (float64, float64) { return mx, my }
 	crossWarpMouse = func(float64, float64) {}
 	crossReleaseMods = func() {}
-	crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+	crossScreens = func() ([]platform.Screen, error) {
+		return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+	}
 	crossKeysOnlyTo = func(int) func() { return func() {} }
 	crossAdminHolds = func() error { return nil }
 	crossFrontmostPID = func() int { return src.app.PID }
@@ -901,10 +909,10 @@ func TestCrossDragBothEndScopesAndNestedPaymentChain(t *testing.T) {
 }
 
 // TestCrossDragNumericTargetNamesAndIntraWindowOverlay verifies:
-// 1. Targets whose names differ only by digits (e.g. "Client 1" vs "Client 2") are never treated
-//    as identical when re-checking desktop items, bare window coordinates, or element-id spots.
-// 2. For an element-id spot whose original node still reports bounds covering (x, y), a later
-//    overlay/popover inside the same window at (x, y) is caught via hit testing and refused.
+//  1. Targets whose names differ only by digits (e.g. "Client 1" vs "Client 2") are never treated
+//     as identical when re-checking desktop items, bare window coordinates, or element-id spots.
+//  2. For an element-id spot whose original node still reports bounds covering (x, y), a later
+//     overlay/popover inside the same window at (x, y) is caught via hit testing and refused.
 func TestCrossDragNumericTargetNamesAndIntraWindowOverlay(t *testing.T) {
 	origSee, origElemAt, origRowWords, origWithin := seeNode, elementAt, rowWords, isWithin
 	t.Cleanup(func() {
@@ -992,7 +1000,9 @@ func TestCrossDragNumericTargetNamesAndIntraWindowOverlay(t *testing.T) {
 	crossMouseLoc = func() (float64, float64) { return mx, my }
 	crossWarpMouse = func(float64, float64) {}
 	crossReleaseMods = func() {}
-	crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+	crossScreens = func() ([]platform.Screen, error) {
+		return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+	}
 	crossKeysOnlyTo = func(int) func() { return func() {} }
 	crossAdminHolds = func() error { return nil }
 	crossFrontmostPID = func() int { return src.app.PID }
@@ -1164,11 +1174,11 @@ func TestCrossDragPaymentInvalidatedOnEitherEndpointMutation(t *testing.T) {
 }
 
 // TestCrossDragTakeoverDuringCursorAnimationAndWaitSwitch verifies:
-// 1. User moving the mouse during the demo cursor glide (crossMoveCursor) stops cleanly before
-//    placePointer or crossHIDPress ever touches the real mouse or foreground.
-// 2. User switching to a third app via keyboard while ready() is still waiting (pointer unmoved,
-//    interrupted() false as on Windows) stops immediately as errDragTakeover without restoring
-//    the previous foreground window.
+//  1. User moving the mouse during the demo cursor glide (crossMoveCursor) stops cleanly before
+//     placePointer or crossHIDPress ever touches the real mouse or foreground.
+//  2. User switching to a third app via keyboard while ready() is still waiting (pointer unmoved,
+//     interrupted() false as on Windows) stops immediately as errDragTakeover without restoring
+//     the previous foreground window.
 func TestCrossDragTakeoverDuringCursorAnimationAndWaitSwitch(t *testing.T) {
 	src := target{app: platform.App{PID: 101, Name: "Source"}, win: platform.Window{ID: 11, X: 0, Y: 0, W: 400, H: 400}}
 	dst := target{app: platform.App{PID: 202, Name: "Dest"}, win: platform.Window{ID: 22, X: 500, Y: 0, W: 400, H: 400}}
@@ -1194,7 +1204,9 @@ func TestCrossDragTakeoverDuringCursorAnimationAndWaitSwitch(t *testing.T) {
 		crossMouseLoc = func() (float64, float64) { mu.Lock(); defer mu.Unlock(); return mx, my }
 		crossWarpMouse = func(float64, float64) { warped.Add(1) }
 		crossReleaseMods = func() {}
-		crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+		crossScreens = func() ([]platform.Screen, error) {
+			return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+		}
 		crossKeysOnlyTo = func(int) func() { return func() {} }
 		crossAdminHolds = func() error { return nil }
 		crossFrontmostPID = func() int { return src.app.PID }
@@ -1254,7 +1266,9 @@ func TestCrossDragTakeoverDuringCursorAnimationAndWaitSwitch(t *testing.T) {
 		crossMouseLoc = func() (float64, float64) { return 100, 100 } // pointer never moves
 		crossWarpMouse = func(float64, float64) { warped.Add(1) }
 		crossReleaseMods = func() {}
-		crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+		crossScreens = func() ([]platform.Screen, error) {
+			return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+		}
 		crossKeysOnlyTo = func(int) func() { return func() {} }
 		crossAdminHolds = func() error { return nil }
 		crossFrontmostPID = func() int { return int(frontPID.Load()) }
@@ -1343,7 +1357,9 @@ func TestCrossDragClearsStaleMacInterruptFlag(t *testing.T) {
 	crossMouseLoc = func() (float64, float64) { return mx, my }
 	crossWarpMouse = func(x, y float64) { mx, my = x, y }
 	crossReleaseMods = func() {}
-	crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+	crossScreens = func() ([]platform.Screen, error) {
+		return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+	}
 	crossAdminHolds = func() error { return nil }
 	crossFrontmostPID = func() int { return src.app.PID }
 	crossSameApp = func(a, b int) bool { return a == b }
@@ -1512,7 +1528,9 @@ func TestCrossDragDisappearedElementNotReplacedBySameNameControl(t *testing.T) {
 	crossMouseLoc = func() (float64, float64) { return mx, my }
 	crossWarpMouse = func(x, y float64) { mx, my = x, y }
 	crossReleaseMods = func() {}
-	crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+	crossScreens = func() ([]platform.Screen, error) {
+		return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+	}
 	crossKeysOnlyTo = func(int) func() { return func() {} }
 	crossAdminHolds = func() error { return nil }
 	crossFrontmostPID = func() int { return src.app.PID }
@@ -1613,11 +1631,11 @@ func TestCrossDragDisappearedElementNotReplacedBySameNameControl(t *testing.T) {
 }
 
 // TestCrossDragPointerLagAndLateralTakeover verifies:
-// 1. When the WindowServer pointer readout lags one step behind posted drag events on a long
-//    cross-window drag (step distance > 8 pt), the pointer still lies on the recent drag
-//    segment and is NOT misclassified as user takeover.
-// 2. When the user actually pulls the pointer laterally off the drag path (>= 8 pt) or holds
-//    it back while the drag moves on, takeover IS still caught cleanly without Escape/warp/restore.
+//  1. When the WindowServer pointer readout lags one step behind posted drag events on a long
+//     cross-window drag (step distance > 8 pt), the pointer still lies on the recent drag
+//     segment and is NOT misclassified as user takeover.
+//  2. When the user actually pulls the pointer laterally off the drag path (>= 8 pt) or holds
+//     it back while the drag moves on, takeover IS still caught cleanly without Escape/warp/restore.
 func TestCrossDragPointerLagAndLateralTakeover(t *testing.T) {
 	src := target{app: platform.App{PID: 101, Name: "Source"}, win: platform.Window{ID: 11, X: 0, Y: 0, W: 400, H: 400}}
 	dst := target{app: platform.App{PID: 202, Name: "Dest"}, win: platform.Window{ID: 22, X: 500, Y: 0, W: 400, H: 400}}
@@ -1646,7 +1664,9 @@ func TestCrossDragPointerLagAndLateralTakeover(t *testing.T) {
 		crossMouseLoc = func() (float64, float64) { return mx, my }
 		crossWarpMouse = func(x, y float64) { warps.Add(1); mx, my = x, y }
 		crossReleaseMods = func() {}
-		crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+		crossScreens = func() ([]platform.Screen, error) {
+			return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+		}
 		crossKeysOnlyTo = func(int) func() { return func() {} }
 		crossAdminHolds = func() error { return nil }
 		crossFrontmostPID = func() int { return src.app.PID }
@@ -2127,7 +2147,9 @@ func TestCrossDragGuardsFocusAfterRestore(t *testing.T) {
 			crossMouseLoc = func() (float64, float64) { return mx, my }
 			crossWarpMouse = func(x, y float64) { mx, my = x, y }
 			crossReleaseMods = func() {}
-			crossScreens = func() ([]platform.Screen, error) { return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil }
+			crossScreens = func() ([]platform.Screen, error) {
+				return []platform.Screen{{X: 0, Y: 0, W: 1600, H: 1000, Scale: 1}}, nil
+			}
 			crossKeysOnlyTo = func(int) func() { return func() {} }
 			crossAdminHolds = func() error { return nil }
 			crossFrontmostPID = func() int { return tc.src.app.PID }

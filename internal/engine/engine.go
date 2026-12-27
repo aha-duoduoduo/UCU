@@ -108,16 +108,16 @@ type core struct {
 	// Journal records every call; set by the daemon.
 	Journal *journal.Journal
 	// Browser holds the links to the Chrome extension; the daemon attaches them.
-	Browser *browser.Hub
-	recMu   sync.Mutex               // serializes StartRecording and StopRecording
-	rec     atomic.Pointer[recorder] // non-nil while recording
-	hinted  sync.Map                 // session|app -> shown the app's usage note
+	Browser     *browser.Hub
+	recMu       sync.Mutex               // serializes StartRecording and StopRecording
+	rec         atomic.Pointer[recorder] // non-nil while recording
+	hinted      sync.Map                 // session|app -> shown the app's usage note
 	stores      sync.Map                 // session -> json.RawMessage, what its last program kept for the next
 	nudges      *nudgeTracker            // tracks consecutive single-step calls per session
 	webReadMu   sync.Mutex
 	webReadTabs map[string]map[int]bool // tabs read/opened per session, to disambiguate duplicate tab titles
-	hoverMu sync.Mutex
-	hovered map[string]hoverRef      // session -> window holding an AXShowAlternateUI expansion
+	hoverMu     sync.Mutex
+	hovered     map[string]hoverRef // session -> window holding an AXShowAlternateUI expansion
 }
 
 type hoverRef struct {

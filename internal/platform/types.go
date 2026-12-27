@@ -248,19 +248,19 @@ type SysButton struct {
 
 // SysDialog is a dialog macOS itself shows.
 type SysDialog struct {
-	PID     int         `json:"pid"`
-	Owner   string      `json:"owner"`
-	Window  uint32      `json:"window"`
-	Shots   []SysShot   `json:"shots"` // windows that may show it, closest first; empty when none fits
-	Texts   []string    `json:"texts"`
+	PID         int         `json:"pid"`
+	Owner       string      `json:"owner"`
+	Window      uint32      `json:"window"`
+	Shots       []SysShot   `json:"shots"` // windows that may show it, closest first; empty when none fits
+	Texts       []string    `json:"texts"`
 	Buttons     []SysButton `json:"buttons"`
 	Secure      bool        `json:"secure"`                 // it has a password field
 	SecureEmpty bool        `json:"secure_empty,omitempty"` // its password field reports zero characters
 	Unread      bool        `json:"unread"`                 // it shows, but did not answer: only PID, Owner and Window are known
-	X       float64     `json:"x"`
-	Y       float64     `json:"y"`
-	W       float64     `json:"w"`
-	H       float64     `json:"h"`
+	X           float64     `json:"x"`
+	Y           float64     `json:"y"`
+	W           float64     `json:"w"`
+	H           float64     `json:"h"`
 
 	// Hosted: it shows no elements, so it is read from its picture and answered with real
 	// input. FieldX, FieldY is its password field, in global points.

@@ -319,8 +319,8 @@ func (e *Engine) aside(session string, t target) control.Aside {
 }
 
 var (
-	webURLOf         = platform.AXWebURL                           // a variable for tests
-	webURLsOf        = platform.AXWebURLs                          // a variable for tests
+	webURLOf         = platform.AXWebURL                          // a variable for tests
+	webURLsOf        = platform.AXWebURLs                         // a variable for tests
 	askPaymentScoped = (*control.Controller).ConfirmPaymentScoped // a variable for tests
 )
 

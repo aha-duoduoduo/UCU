@@ -282,7 +282,9 @@ func TestProgramErrorHintsUseScriptAPI(t *testing.T) {
 	popup := platform.Node{ID: 7, Role: "AXPopUpButton", Label: "Start after", Value: "5 minutes", X: 100, Y: 100, W: 80, H: 24}
 	at := target{app: platform.App{PID: 1 << 30, Name: "Fake", BundleID: "test.fake"}, win: platform.Window{ID: 42, W: 400, H: 300}, view: View{Scale: 1}}
 	target0, seeTarget0, seeNodes0, seeNode0, subject0 := targetFor, seeTarget, seeNodes, seeNode, subjectFor
-	t.Cleanup(func() { targetFor, seeTarget, seeNodes, seeNode, subjectFor = target0, seeTarget0, seeNodes0, seeNode0, subject0 })
+	t.Cleanup(func() {
+		targetFor, seeTarget, seeNodes, seeNode, subjectFor = target0, seeTarget0, seeNodes0, seeNode0, subject0
+	})
 	targetFor = func(string, string) (target, error) { return at, nil }
 	seeTarget = func(string, string, bool) (target, error) { return at, nil }
 	seeNodes = func(target) (*platform.Snapshot, error) {

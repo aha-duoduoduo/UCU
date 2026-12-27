@@ -8,11 +8,11 @@ import (
 )
 
 // Guards the two 0.4.2 audit findings in packaging/windows/installer.nsi:
-// 1. Upgrading from 0.4.1 must stop the running daemon using the newly staged bin\ucu.exe
-//    (the installed 0.4.1 binary ignores ucu.lock and exits 0 even if the daemon stays stuck).
-// 2. Every Rename during the in-place swap must jump directly to swap_rollback via IfErrors
-//    (chaining ${IfNot} ${Errors} clears NSIS's error flag on the first check, letting earlier
-//    rename failures fall through to the success cleanup path).
+//  1. Upgrading from 0.4.1 must stop the running daemon using the newly staged bin\ucu.exe
+//     (the installed 0.4.1 binary ignores ucu.lock and exits 0 even if the daemon stays stuck).
+//  2. Every Rename during the in-place swap must jump directly to swap_rollback via IfErrors
+//     (chaining ${IfNot} ${Errors} clears NSIS's error flag on the first check, letting earlier
+//     rename failures fall through to the success cleanup path).
 func TestWindowsInstallerStopAndSwapRollback(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "installer.nsi"))
 	if err != nil {

@@ -109,8 +109,8 @@ func (u *Updater) cleanupDarwinTempFiles() {
 	_ = os.RemoveAll(filepath.Join(u.dir, "unpacked"))
 }
 
-func (u *Updater) staged() string      { return filepath.Join(u.dir, appName) }
-func (u *Updater) manualPath() string  { return filepath.Join(u.dir, "manual") }
+func (u *Updater) staged() string     { return filepath.Join(u.dir, appName) }
+func (u *Updater) manualPath() string { return filepath.Join(u.dir, "manual") }
 
 // recoveryCopy is where the other version is during an install, beside the app.
 func recoveryCopy(target string) string {

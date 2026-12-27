@@ -21,10 +21,10 @@ type stateOpts struct {
 	imgFormat  string   // "", "png", "jpeg", "auto"
 	imgQuality int      // 1-100 JPEG quality (default 85)
 	ocr        ocrMode  // text recognized on the screenshot
-	annotate bool     // element boxes and ids drawn on the screenshot
-	scope    int      // only this element's subtree
-	overview bool     // shallow listing with descendant counts
-	session  string   // whose view this is: changes are listed against what it saw last; "" lists all
+	annotate   bool     // element boxes and ids drawn on the screenshot
+	scope      int      // only this element's subtree
+	overview   bool     // shallow listing with descendant counts
+	session    string   // whose view this is: changes are listed against what it saw last; "" lists all
 
 	// The action the state follows, if any; begin and settleDirect fill in the rest.
 	action     bool          // the call changed something: lead with what changed

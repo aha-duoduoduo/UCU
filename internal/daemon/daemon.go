@@ -63,17 +63,17 @@ type Request struct {
 
 // Response answers one Request.
 type Response struct {
-	Version  string         `json:"version"`
-	Seq      uint64         `json:"seq,omitempty"`
-	Result   *engine.Result `json:"result,omitempty"`
-	Info     string         `json:"info,omitempty"`
-	Resident bool           `json:"resident,omitempty"` // opened by the user: stays in the menu bar
+	Version   string         `json:"version"`
+	Seq       uint64         `json:"seq,omitempty"`
+	Result    *engine.Result `json:"result,omitempty"`
+	Info      string         `json:"info,omitempty"`
+	Resident  bool           `json:"resident,omitempty"`  // opened by the user: stays in the menu bar
 	Error     string         `json:"error,omitempty"`     // the request failed
 	Action    string         `json:"action,omitempty"`    // requests.answer: the button that took effect
 	SaveError string         `json:"saveError,omitempty"` // requests.answer: why a permanent choice was not saved
 	Notice    string         `json:"notice,omitempty"`    // requests.answer: advisory message (e.g. unverified dialog outcome)
 	PNG       []byte         `json:"png,omitempty"`       // requests.screenshot
-	Found    map[string]any `json:"found,omitempty"`    // locate: where the marked element is now
+	Found     map[string]any `json:"found,omitempty"`     // locate: where the marked element is now
 }
 
 // Dir is where the socket, lock and log live. Not the cache directory: a cleaning tool that

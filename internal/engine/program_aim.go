@@ -757,18 +757,18 @@ func (p *program) element(n platform.Node) element {
 
 // programArgs are the arguments of a program's request.
 type programArgs struct {
-	App     string         `json:"app"`
-	Window  string         `json:"window"`
-	Tool    string         `json:"tool"`
-	Target  *aim           `json:"target"`
-	To      *aim           `json:"to"`
-	Args    map[string]any `json:"args"`
-	Value   string         `json:"value"`
-	On      bool           `json:"on"`
-	MS      float64        `json:"ms"`
-	Timeout *float64       `json:"timeout"`
-	Gone    bool           `json:"gone"`
-	Any     bool           `json:"any"`
+	App       string         `json:"app"`
+	Window    string         `json:"window"`
+	Tool      string         `json:"tool"`
+	Target    *aim           `json:"target"`
+	To        *aim           `json:"to"`
+	Args      map[string]any `json:"args"`
+	Value     string         `json:"value"`
+	On        bool           `json:"on"`
+	MS        float64        `json:"ms"`
+	Timeout   *float64       `json:"timeout"`
+	Gone      bool           `json:"gone"`
+	Any       bool           `json:"any"`
 	About     string         `json:"about"`
 	Tab       flexInt        `json:"tab"` // of a page (program_web.go)
 	Ambiguous bool           `json:"ambiguous"`

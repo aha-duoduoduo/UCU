@@ -102,7 +102,7 @@ func TestFailuresAreTold(t *testing.T) {
 		"async function main() {\n sleepMs(1);\n await app('X').click('a')\n}\nmain()":   3,
 		"async function main() {\n await sleepMs(1);\n undefined.x\n}\nmain(); return 1": 3,
 		"[1].forEach(async n => {\n await sleepMs(1);\n app('X').click('a') });":         3,
-		"setTimeout(() => {\n app('X').click('a') }, 10)":                              2,
+		"setTimeout(() => {\n app('X').click('a') }, 10)":                                2,
 		"let a = 1;\nlet b = ;": 2,
 		"try { app('X').click('a') } catch {}\nthrow new Error('mine')": 2,
 	} {

@@ -13,11 +13,11 @@ import (
 // does. A call may send many keys, and an earlier one may move the focus: "Tab space" pressed
 // "Delete" with a text field in focus as the call began (review of 2026-12-14).
 type pressGuard struct {
-	t    target
-	ask  func(node *platform.Node) error // of the user, where the button's name calls for it
-	into    func(node *platform.Node) error // when set, asked before a key goes to what has the focus
-	at     *platform.Node           // what has the focus, as last read
-	asked  string                   // the button last asked about
+	t      target
+	ask    func(node *platform.Node) error // of the user, where the button's name calls for it
+	into   func(node *platform.Node) error // when set, asked before a key goes to what has the focus
+	at     *platform.Node                  // what has the focus, as last read
+	asked  string                          // the button last asked about
 	secure bool
 	locked *platform.Node // password field during a sequence
 
