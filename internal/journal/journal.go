@@ -149,22 +149,41 @@ func tellsKey(k string) bool {
 }
 
 // cleanURL drops what may hold a secret from an address: its query, fragment and user.
-// An address that does not parse (host:port/path) is cut at its query.
+// Of one that does not parse only the host is left.
 func cleanURL(s string) string {
-	host, _, _ := strings.Cut(s, "?")
-	host, _, _ = strings.Cut(host, "#")
-	if at := strings.LastIndex(host, "@"); at >= 0 && !strings.Contains(host[:at], "/") {
-		s = s[at+1:]
+	scheme, rest, ok := strings.Cut(s, "://")
+	if ok {
+		scheme += "://"
+	} else {
+		scheme, rest = "", s
 	}
-	if u, err := url.Parse(s); err == nil {
-		u.RawQuery, u.Fragment, u.User = "", "", nil
+	host := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		host = rest[:i]
+	}
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		rest, host = rest[at+1:], host[at+1:]
+	} else if at := strings.LastIndex(rest, "@"); at >= 0 && passwordStart.MatchString(host) {
+		rest = rest[at+1:]
+		host = rest
+		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+			host = rest[:i]
+		}
+	}
+	rest, _, _ = strings.Cut(rest, "#")
+	rest, _, _ = strings.Cut(rest, "?")
+	if u, err := url.Parse(scheme + rest); err == nil {
 		return u.String()
 	}
-	if i := strings.IndexAny(s, "?#"); i >= 0 {
-		s = s[:i]
+	if u, err := url.Parse("//" + rest); err == nil && scheme == "" { // host:port/path
+		return strings.TrimPrefix(u.String(), "//")
 	}
-	return s
+	return scheme + host
 }
+
+// passwordStart is a host part that can only be a user and the start of a password written
+// with a slash, question mark or number sign in it: what follows the colon is no port.
+var passwordStart = regexp.MustCompile(`^[^\[:]+:.*[^0-9]`)
 
 // addresses finds the web addresses in a result (a page read starts with its address).
 var addresses = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+`)

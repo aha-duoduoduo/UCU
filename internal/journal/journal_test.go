@@ -25,6 +25,28 @@ func TestRedactReachesBatchSteps(t *testing.T) {
 	}
 }
 
+// A password in an address must not reach the log however the address is written.
+func TestCleanURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://me:s3cret@example.com/a%zz/b":   "https://example.com",
+		"https://me:s3%cret@example.com/a?x=1":   "https://example.com/a",
+		"me:s3/cret@example.com/a":               "example.com/a",
+		"https://me:s3/cr?e#t@example.com/a":     "https://example.com/a",
+		"me:pw@example.com:8080/a#x":             "example.com:8080/a",
+		"127.0.0.1:8080/users/%zz?x=1":           "127.0.0.1:8080",
+		"127.0.0.1:8080/cb?code=1":               "127.0.0.1:8080/cb",
+		"http://localhost:3000/@vite/client?t=1": "http://localhost:3000/@vite/client",
+		"https://example.com/@someone/post":      "https://example.com/@someone/post",
+		"http://[::1]/a@b":                       "http://[::1]/a@b",
+		"about:blank":                            "about:blank",
+		"file:///a/b@2x.png":                     "file:///a/b@2x.png",
+	} {
+		if got := cleanURL(in); got != want {
+			t.Errorf("cleanURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestSummarizeDropsQueries(t *testing.T) {
 	s := Summarize("Tab 3: \"Inbox\" — https://mail.example.com/u/0/?token=s3cret#inbox Result: read")
 	if strings.Contains(s, "s3cret") || !strings.Contains(s, "https://mail.example.com/u/0/") || !strings.HasSuffix(s, "Result: read") {
