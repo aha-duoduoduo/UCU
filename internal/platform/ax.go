@@ -15,6 +15,7 @@ import "C"
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unsafe"
@@ -404,10 +405,18 @@ func (t Target) AXSetValue(id int, value string) error {
 		return t.setPageField(n, value)
 	}
 	if n.Role == "AXPopUpButton" && !n.Web {
+		asWas := func(err error) error {
+			// The silent choice types the start of the option's name, and stops at another
+			// that begins the same.
+			if now, rerr := AXInfo(pid, wid, id); rerr == nil && fmt.Sprint(now.Value) != fmt.Sprint(n.Value) {
+				return fmt.Errorf("%w. It shows %v now, not %v as before", err, now.Value, n.Value)
+			}
+			return err
+		}
 		if WindowRectCovered(pid, wid, n.X, n.Y, n.W, n.H) && startsWithASCIIAlnum(value) {
 			ok, err := t.choosePopupSilent(id, value)
 			if err != nil {
-				return err
+				return asWas(err)
 			}
 			if ok {
 				return nil
@@ -415,9 +424,16 @@ func (t Target) AXSetValue(id int, value string) error {
 		}
 		for deadline := time.Now().Add(5 * time.Second); UserIdleSeconds() < 1; time.Sleep(100 * time.Millisecond) {
 			if time.Now().After(deadline) {
-				return errors.New("the user is typing or using the mouse, and the list takes the keyboard while it is open, so it waits for a pause. Retry shortly")
+				return asWas(errors.New("the user is typing or using the mouse, and the list takes the keyboard while it is open, so it waits for a pause. Retry shortly"))
 			}
 		}
+		if err := t.check(); err != nil {
+			return asWas(err)
+		}
+		if err := axSetValue(pid, wid, id, value); err != nil {
+			return asWas(err)
+		}
+		return nil
 	}
 	if err := t.check(); err != nil {
 		return err

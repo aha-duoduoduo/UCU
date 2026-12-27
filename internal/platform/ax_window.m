@@ -58,6 +58,7 @@ static AXUIElementRef ucu_window_by_token(pid_t pid, uint32_t wid) {
         }
         if (err == kAXErrorSuccess && got == wid &&
             [ucu_attr(el, kAXRoleAttribute) isEqual:(__bridge NSString *)kAXWindowRole]) {
+            AXUIElementSetMessagingTimeout(el, 0); // the usual time again: it is kept and read from
             @synchronized (cache) { cache[key] = (__bridge id)el; }
             return el;
         }
@@ -583,6 +584,7 @@ uint32_t ucu_popup_host_window(int pid, uint32_t wid, AXUIElementRef *out_popup)
 
     if (!sawPopup && parentWid != 0 && !ucu_normal_window(wid)) {
         sawPopup = YES;
+        hostWid = parentWid; // the hit may have gone through to another window behind it
     }
     if (hostWid == 0 && sawPopup && parentWid != 0 && parentWid != wid) {
         hostWid = parentWid;

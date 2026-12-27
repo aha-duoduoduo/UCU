@@ -16,7 +16,7 @@ static id ucu_sd_attr(AXUIElementRef e, CFStringRef name, BOOL *unread) {
     CFTypeRef v = NULL;
     CFTimeInterval asked = CACurrentMediaTime();
     AXError err = AXUIElementCopyAttributeValue(e, name, &v);
-    if (err == kAXErrorCannotComplete && CACurrentMediaTime() - asked > 1) *unread = YES;
+    if (err == kAXErrorCannotComplete && CACurrentMediaTime() - asked > kUCUAXTimeout / 2) *unread = YES;
     return err == kAXErrorSuccess && v ? CFBridgingRelease(v) : nil;
 }
 

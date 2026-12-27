@@ -46,6 +46,7 @@ int ucu_choose_item(AXUIElementRef popup, NSString *title, char **err);
 // ax_window.m: the element of a window, also on another Space or shown inside another window.
 AXUIElementRef ucu_window_element(AXUIElementRef app, uint32_t wid); // +1 retained or NULL
 AXUIElementRef ucu_window_element_own(AXUIElementRef app, uint32_t wid); // the same, without searching other Spaces
+static const float kUCUAXTimeout = 1.0f; // seconds an app has to answer (ucu_ax_set_timeout)
 uint32_t ucu_parent_window(uint32_t wid); // the window it is attached to, or 0
 BOOL ucu_normal_window(uint32_t wid);
 uint32_t ucu_hosted_window(int pid, uint32_t host, CGPoint *offset); // the hidden window a frame shows, or 0

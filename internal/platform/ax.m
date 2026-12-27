@@ -93,7 +93,6 @@ char *ucu_desktop_hit(double x, double y) {
     UCU_POOL;
     AXUIElementRef sys = AXUIElementCreateSystemWide();
     if (!sys) return NULL;
-    AXUIElementSetMessagingTimeout(sys, 0.5);
     AXUIElementRef hit = NULL;
     AXError err = AXUIElementCopyElementAtPosition(sys, (float)x, (float)y, &hit);
     CFRelease(sys);

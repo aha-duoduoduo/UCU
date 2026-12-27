@@ -258,11 +258,11 @@ char *ucu_screens_json(void) {
 }
 
 // One messaging timeout for every accessibility call of the process (set on the
-// system-wide element, it is the default of all): an app that hangs holds a call up to a
-// second, not the system's six.
+// system-wide element, it is the default of all, wherever it is set: nothing else may): an
+// app that hangs holds a call up to a second, not the system's six.
 void ucu_ax_set_timeout(void) {
     AXUIElementRef sys = AXUIElementCreateSystemWide();
-    AXUIElementSetMessagingTimeout(sys, 1.0);
+    AXUIElementSetMessagingTimeout(sys, kUCUAXTimeout);
     CFRelease(sys);
 }
 
