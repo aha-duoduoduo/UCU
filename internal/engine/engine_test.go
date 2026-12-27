@@ -249,6 +249,21 @@ func TestWindowNamedPrefersID(t *testing.T) {
 	}
 }
 
+// The window an agent worked in was closed: its id must not name another document with that
+// number in its title, which the keys would then go into.
+func TestClosedWindowIDNamesNoOther(t *testing.T) {
+	all := []platform.Window{
+		{ID: 31, Title: "Invoice 4512", W: 400, H: 300, Alpha: 1},
+		{ID: 32, Title: "2026", W: 400, H: 300, Alpha: 1},
+	}
+	if w, ok := windowNamed(all, "4512"); ok {
+		t.Errorf("the id of a closed window named window %d %q", w.ID, w.Title)
+	}
+	if w, ok := windowNamed(all, "2026"); !ok || w.ID != 32 {
+		t.Errorf("a window called 2026 is not found by its title: %d", w.ID)
+	}
+}
+
 // A result's gist is its first line and verdict, wherever the verdict is and whatever
 // follows it (replay took everything after a verdict on the third line as part of it).
 func TestGist(t *testing.T) {

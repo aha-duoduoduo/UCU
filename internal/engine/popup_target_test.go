@@ -84,7 +84,7 @@ func TestPopupHostBorrowingIsReadOnly(t *testing.T) {
 }
 
 // Guards manage_window against acting on a different window when a numeric window id
-// resolves via title substring match or carries a PopupOf mismatch.
+// resolves via its title or carries a PopupOf mismatch.
 func TestManageWindowRefusesMismatchedNumericWindowID(t *testing.T) {
 	apps0, wins0, host0, axWin0, target0 := appsOf, windowsOf, popupHostWindow, axWindow, targetFor
 	t.Cleanup(func() {
@@ -102,7 +102,7 @@ func TestManageWindowRefusesMismatchedNumericWindowID(t *testing.T) {
 		if p != pid {
 			return nil, nil
 		}
-		return []platform.Window{{ID: mainWid, Title: "Order 200", X: 10, Y: 20, W: 600, H: 400, Onscreen: true, Alpha: 1, Order: 1}}, nil
+		return []platform.Window{{ID: mainWid, Title: "200", X: 10, Y: 20, W: 600, H: 400, Onscreen: true, Alpha: 1, Order: 1}}, nil
 	}
 	popupHostWindow = func(int, uint32) uint32 { return 0 }
 
@@ -113,7 +113,7 @@ func TestManageWindowRefusesMismatchedNumericWindowID(t *testing.T) {
 	}
 	e := New(nil)
 
-	// Numeric window spec "200" must not close window 100 just because its title contains "200".
+	// Numeric window spec "200" must not close window 100 just because it is called "200".
 	r := e.manageWindow("s", windowArgs{appArgs: appArgs{App: "Orders", Window: "200"}, Action: "close"})
 	if !r.IsError || !strings.Contains(r.Text, "200") || !strings.Contains(r.Text, "100") {
 		t.Fatalf("expected numeric id mismatch refusal, got isError=%v text=%q", r.IsError, r.Text)

@@ -438,16 +438,21 @@ func windowByID(all []platform.Window, id uint32) (platform.Window, bool) {
 
 // windowNamed finds the window a spec names: the one with that id, else the first whose
 // title contains it. The id comes first, though a window in front may have the number in
-// its title.
+// its title. A number that is no window's id names only a window called just that (a folder
+// "2026"): it may be the id of a window closed since, and part of another's title.
 func windowNamed(all []platform.Window, spec string) (platform.Window, bool) {
 	for _, w := range all {
 		if usableWindow(w) && strconv.Itoa(int(w.ID)) == spec {
 			return w, true
 		}
 	}
+	fits := strings.Contains
+	if _, err := strconv.ParseUint(spec, 10, 32); err == nil {
+		fits = func(title, spec string) bool { return title == spec }
+	}
 	spec = strings.ToLower(spec)
 	for _, w := range all {
-		if usableWindow(w) && strings.Contains(strings.ToLower(w.Title), spec) {
+		if usableWindow(w) && fits(strings.ToLower(w.Title), spec) {
 			return w, true
 		}
 	}
