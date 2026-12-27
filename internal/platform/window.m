@@ -25,7 +25,7 @@ static const CGFloat kVeilBleed = 24; // how far it reaches past the window's ed
 static UCUMainWindow *ucu_main(void) {
     static UCUMainWindow *w;
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ w = [UCUMainWindow new]; w.requested = [NSMutableSet set]; w.checked = [NSMutableSet set]; });
+    dispatch_once(&once, ^{ w = [UCUMainWindow new]; w.checked = [NSMutableSet set]; });
     return w;
 }
 
@@ -351,20 +351,8 @@ static UCUMainWindow *ucu_main(void) {
     dispatch_async(dispatch_get_main_queue(), ^{ if (self.window.visible) [self redrawIfChanged]; });
 }
 
-// Polls permissions and the age of the activity while the window is open; on first
-// launch, asks for each missing permission in turn once the previous one is granted.
-- (void)tick {
-    [self redrawIfChanged];
-    NSDictionary *missing = nil;
-    for (NSDictionary *p in ucu_permissions())
-        if (!missing && !ucu_permission_granted(p[@"key"])) missing = p;
-    NSString *asked = missing ? [@"ucu.requested." stringByAppendingString:missing[@"key"]] : nil;
-    if (self.autoRequest && missing && ![self.requested containsObject:missing[@"key"]] &&
-        ![NSUserDefaults.standardUserDefaults boolForKey:asked]) {
-        [self.requested addObject:missing[@"key"]];
-        ucu_permission_request(missing);
-    }
-}
+// Polls permissions and the age of the activity while the window is open.
+- (void)tick { [self redrawIfChanged]; }
 
 - (void)show:(BOOL)autoRequest {
     BOOL first = !self.window;
@@ -373,10 +361,9 @@ static UCUMainWindow *ucu_main(void) {
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(menuBegan:) name:NSMenuDidBeginTrackingNotification object:nil];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(menuEnded:) name:NSMenuDidEndTrackingNotification object:nil];
     }
-    self.autoRequest = self.autoRequest || autoRequest;
     self.shown = nil;
     [self tick];
-    if (autoRequest) ucu_permission_guide_show();
+    if (autoRequest) ucu_permission_guide_show(YES);
     if (first) { // as tall as the content, within the screen
         [self.content layoutSubtreeIfNeeded];
         CGFloat titlebar = NSHeight(self.window.frame) - NSHeight([self.window contentLayoutRect]);
@@ -408,7 +395,7 @@ static UCUMainWindow *ucu_main(void) {
 - (void)requestPermission:(NSButton *)sender {
     for (NSDictionary *p in ucu_permissions())
         if ([p[@"key"] isEqual:sender.identifier]) ucu_permission_request(p);
-    ucu_permission_guide_show();
+    ucu_permission_guide_show(NO);
 }
 - (void)togglePause:(id)sender { ucu_status_send(ucu_status_state().paused ? UCUActionResume : UCUActionPause, @""); }
 - (void)pickShortcut:(NSPopUpButton *)sender { ucu_status_send(UCUActionShortcut, sender.selectedItem.representedObject); }

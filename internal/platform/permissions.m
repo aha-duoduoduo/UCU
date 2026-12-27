@@ -25,11 +25,14 @@ BOOL ucu_permission_granted(NSString *key) {
 
 // The first request shows macOS's own prompt; later ones open the System Settings pane,
 // since macOS prompts only once per app.
+static NSString *ucu_asked_key(NSString *key) { return [@"ucu.requested." stringByAppendingString:key]; }
+
+BOOL ucu_permission_asked(NSString *key) { return [NSUserDefaults.standardUserDefaults boolForKey:ucu_asked_key(key)]; }
+
 void ucu_permission_request(NSDictionary *perm) {
     NSString *key = perm[@"key"];
-    NSString *asked = [@"ucu.requested." stringByAppendingString:key];
-    if (![NSUserDefaults.standardUserDefaults boolForKey:asked]) {
-        [NSUserDefaults.standardUserDefaults setBool:YES forKey:asked];
+    if (!ucu_permission_asked(key)) {
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:ucu_asked_key(key)];
         if ([key isEqual:@"accessibility"]) AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)@{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES});
         else if ([key isEqual:@"screen"]) CGRequestScreenCaptureAccess();
         else IOHIDRequestAccess(kIOHIDRequestTypeListenEvent);

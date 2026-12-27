@@ -13,8 +13,6 @@ static const CGFloat kWidth = 580, kPad = 20;
 @property(nonatomic) NSWindow *window;
 @property(nonatomic) NSStackView *content;
 @property(nonatomic) NSTimer *poll;
-@property(nonatomic) BOOL autoRequest;
-@property(nonatomic) NSMutableSet *requested;
 @property(nonatomic) NSData *shown; // what was last drawn, to redraw on change only
 @property(nonatomic) BOOL menuOpen; // a pop-up button's menu is open: redrawing would close it
 @property(nonatomic) NSView *veil; // the blur under the traffic lights

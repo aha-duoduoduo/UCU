@@ -320,7 +320,7 @@ static NSView *ucu_guide_build_content(NSArray<NSDictionary *> *perms, NSArray<N
     }
 }
 
-- (void)show {
+- (void)show:(BOOL)ask {
     if (getenv("UCU_HOME")) return; // isolated test daemons never pop onboarding UI
     self.dismissed = NO;
     self.finished = NO;
@@ -334,6 +334,7 @@ static NSView *ucu_guide_build_content(NSArray<NSDictionary *> *perms, NSArray<N
     self.currentKey = missing[@"key"];
     [self.autoOpened addObject:self.currentKey];
     [self rebuildForPerms:perms grants:grants];
+    if (ask && !ucu_permission_asked(self.currentKey)) ucu_permission_request(missing);
     self.panel.alphaValue = 1;
     [self.panel orderFrontRegardless];
 
@@ -384,8 +385,8 @@ static NSView *ucu_guide_build_content(NSArray<NSDictionary *> *perms, NSArray<N
 
 @end
 
-void ucu_permission_guide_show(void) {
-    dispatch_async(dispatch_get_main_queue(), ^{ [ucu_guide() show]; });
+void ucu_permission_guide_show(BOOL ask) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [ucu_guide() show:ask]; });
 }
 
 void ucu_permission_guide_hide(void) {

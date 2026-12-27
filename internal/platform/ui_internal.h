@@ -25,7 +25,8 @@ BOOL ucu_permission_granted(NSString *key);
 void ucu_permission_request(NSDictionary *perm);
 
 // permission_guide.m: floating step-by-step guide docked beneath System Settings.
-void ucu_permission_guide_show(void);
+BOOL ucu_permission_asked(NSString *key); // whether the system was ever asked for it
+void ucu_permission_guide_show(BOOL ask); // ask: request the first missing one too, if never asked
 void ucu_permission_guide_hide(void);
 
 #endif
