@@ -521,11 +521,12 @@ const handlers = {
   /** Searches the page's lines (including embedded pages) by text and/or role. */
   async find(args) {
     await requireOrigin(args);
-    const { items, url, title, unread } = await readDocuments(args, false);
+    const { items, url, title, unread, loading } = await readDocuments(args, false);
     return {
       url,
       title,
       unread,
+      loading,
       ...findLines(linesOf(items), {
         text: args.text ?? "",
         role: args.role ?? "",

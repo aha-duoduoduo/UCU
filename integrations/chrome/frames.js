@@ -91,21 +91,63 @@ const oncePlaced = (frames, pick) =>
     Promise.all(placed).then(() => resolve(undefined));
   });
 
+const sameSize = (a, b) => Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
+const only = (list) => (list.length === 1 ? list[0] : undefined);
+
 /**
- * The document that shows in an embedded page's place in the page around it (collectPage), of
- * those embedded there. Chrome has none for one in a shadow tree, as window.frames leaves
- * those out (Chrome 154): it is told by its size and address.
+ * The document that surely shows in an embedded page's place in the page around it (one of
+ * places, as collectPage gives them), of those embedded there: the one with its index, or with
+ * its address. Chrome has no index for one in a shadow tree, as window.frames leaves those out
+ * (Chrome 154). An address two places of one size have in common tells nothing.
  */
-async function shownIn(item, under) {
-  if (item.frame >= 0) return oncePlaced(under, () => under.find((frame) => frame.index === item.frame));
-  const only = (list) => (list.length === 1 ? list[0] : undefined);
-  const fits = (frame) => frame.index === -1 && Math.abs(frame.width - item.width) <= 1 && Math.abs(frame.height - item.height) <= 1;
-  const there = await oncePlaced(under, () => {
-    const one = only(under.filter((frame) => frame.url === item.src && (!frame.asked || fits(frame))));
-    return one?.asked && one;
-  });
+async function surelyIn(place, places, under) {
+  if (place.frame >= 0) {
+    const there = await oncePlaced(under, () => under.find((frame) => frame.index === place.frame));
+    if (there) return there;
+  } else {
+    if (places.some((other) => other !== place && other.frame < 0 && other.src === place.src && sameSize(other, place))) return undefined;
+    const there = await oncePlaced(under, () => {
+      const one = only(under.filter((frame) => frame.url === place.src && (!frame.asked || (frame.index === -1 && sameSize(frame, place)))));
+      return one?.asked && one;
+    });
+    if (there) return there;
+  }
   // One with this address that is not to be read, or does not answer, is not taken for another.
-  return there ?? only(under.filter((frame) => frame.url === item.src && frame.index === undefined)) ?? only(under.filter(fits));
+  return only(under.filter((frame) => frame.url === place.src && frame.index === undefined));
+}
+
+/**
+ * Finds the documents that show in the places of the documents `under` one page: a promise for
+ * each place, of { frame }, or of { among }, those it can be one of, when that cannot be told.
+ * A document shows in one place only: what is left after the sure ones goes by its size.
+ */
+function shownIn(places, under) {
+  const sure = places.map((place) => surelyIn(place, places, under));
+  const rest = Promise.all(sure).then((frames) => {
+    const free = new Set(under.filter((frame) => !frames.includes(frame)));
+    const open = new Set(places.filter((_, i) => !frames[i]));
+    const found = new Map();
+    const settle = (place, frame) => {
+      found.set(place, { frame });
+      free.delete(frame);
+      open.delete(place);
+    };
+    const inShadow = [...open].filter((place) => place.frame < 0);
+    const fits = new Map(inShadow.map((place) => [place, [...free].filter((frame) => frame.index === -1 && sameSize(frame, place))]));
+    for (const [place, frames] of fits) {
+      if (frames.length === 1 && [...fits.values()].filter((other) => other.includes(frames[0])).length === 1) settle(place, frames[0]);
+    }
+    const [last] = open;
+    // One that told the index of another place is not it.
+    const among = (place) => [...free].filter((frame) => under.length === 1 || frame.index === undefined || (place.frame < 0 && frame.index === -1));
+    if (open.size === 1 && among(last).length === 1) settle(last, among(last)[0]);
+    for (const place of open) found.set(place, { among: among(place) });
+    return found;
+  });
+  return places.map(async (place, i) => {
+    const frame = await sure[i];
+    return frame ? { frame } : (await rest).get(place);
+  });
 }
 
 /** The embedded document an element's number belongs to; null for the page itself. */
@@ -142,17 +184,24 @@ export async function readDocuments(args, detail) {
   const items = [];
   const done = [];
   let unread = 0;
+  const isKept = (frame) => frame.chain.some((site) => kept.has(site));
+  const isClosed = (frame) => Boolean(frame.closed || frame.errorOccurred || frame.chain.includes(null));
   const add = async (found, parentId, left, top) => {
+    const places = found.filter((item) => item.frame !== undefined);
+    const shown = shownIn(places, embedded.filter((frame) => frame.parentFrameId === parentId));
     const inside = await Promise.all(
       found.map(async (item) => {
         if (item.frame === undefined) return null;
-        const under = embedded.filter((frame) => frame.parentFrameId === parentId);
-        const frame = (await shownIn(item, under)) ?? (under.length === 1 ? under[0] : undefined);
-        if (!frame) return { silent: under.some((one) => one.silent), origin: originOf(item.src) };
-        if (!frame.slot) return { frame, silent: frame.silent };
+        const { frame, among = [frame] } = await shown[places.indexOf(item)];
+        const origin = frame ? frame.origin : originOf(item.src);
+        // What holds for each document it can be holds for it.
+        const all = (is) => among.length > 0 && among.every(is);
+        if (!frame?.slot) {
+          return { origin, silent: all((one) => one.silent), kept: all(isKept) || (!frame && kept.has(origin)), closed: all(isClosed), shut: all((one) => isKept(one) || isClosed(one)) };
+        }
         const run = frame.state === "complete" ? inject : runInPage;
         const read = await run({ tabId, documentId: frame.documentId }, collectPage, [frame.slot, frame.slot * SLOT + 1, detail], "ISOLATED", true).catch(() => null);
-        return { frame, read };
+        return { frame, read, origin };
       }),
     );
     for (const [i, item] of found.entries()) {
@@ -161,8 +210,8 @@ export async function readDocuments(args, detail) {
         items.push({ ...item, bottom, ...(item.x === undefined ? {} : { x: item.x + left, y: item.y + top }) });
         continue;
       }
-      const { frame, read, silent, origin = frame?.origin } = inside[i];
-      const from = (read || silent) && origin && origin !== expectOrigin ? ` from ${origin.replace("https://", "")}` : "";
+      const { frame, read, silent, origin, ...not } = inside[i];
+      const from = (read || silent) && origin !== expectOrigin && open.has(origin) ? ` from ${origin.replace("https://", "")}` : "";
       const what = `embedded page${item.name ? ` ${JSON.stringify(item.name)}` : ""}${from}`;
       if (read?.loading) unread++;
       if (read) {
@@ -171,13 +220,15 @@ export async function readDocuments(args, detail) {
         items.push({ text: `--- ${what}:`, bottom, mark: true });
         await add(read.items, frame.frameId, left + item.left, top + item.top);
         items.push({ text: `--- end of the embedded page${read.loading ? ", which is still loading: there may be more" : ""}`, bottom, mark: true });
-      } else if (frame?.chain.some((site) => kept.has(site))) {
+      } else if (not.kept) {
         items.push({ text: "--- embedded page: not read; the user does not let agents use its site", bottom, mark: true });
       } else if (silent) {
         unread++;
         items.push({ text: `--- ${what}: not read, as it does not answer: a script keeps it busy, or it stopped while it loaded. The rest of the page is here. It can be read again later, or seen in the window: browser_show`, bottom, mark: true });
-      } else if (frame && (frame.closed || frame.errorOccurred || frame.chain.includes(null))) {
+      } else if (not.closed) {
         items.push({ text: `--- ${what}: the browser lets no extension read it. It can be worked in the window instead: browser_show`, bottom, mark: true });
+      } else if (not.shut) {
+        items.push({ text: "--- embedded page: not read; the user or the browser keeps agents out of it", bottom, mark: true });
       } else {
         unread++;
         items.push({ text: `--- ${what}: not read, as it has only just loaded; read again`, bottom, mark: true });
@@ -185,7 +236,6 @@ export async function readDocuments(args, detail) {
     }
   };
   await add(page.items, 0, 0, 0);
-  if (page.loading) items.push({ text: "--- the page is still loading: there may be more", bottom: page.pageHeight, mark: true });
   return { ...page, items, unread, embedded: done, document: page.ran };
 }
 

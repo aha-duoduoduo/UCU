@@ -151,8 +151,12 @@ func (e *Engine) webLook(session string, a webLookArgs) Result {
 			if a.Aim != nil && a.Aim.Ref != 0 && len(found) == 1 && p.web.refOf(found[0].ID) != a.Aim.Ref {
 				return errorResult("the row element %d was in shows something else now: look for it anew", a.Aim.ID)
 			}
+			if a.All && len(found) == 0 && whole.Loading && time.Since(start) < unreadWait && p.over() == "" {
+				time.Sleep(60 * time.Millisecond)
+				continue
+			}
 			missing := ""
-			if whole.Unread > 0 || whole.Loading && a.Gone {
+			if whole.Unread > 0 || whole.Loading {
 				missing = "the page has not loaded whole, so what is not found may still be there"
 			}
 			actual := ""
@@ -162,11 +166,14 @@ func (e *Engine) webLook(session string, a webLookArgs) Result {
 			if a.All && actual != "" {
 				p.tell("nothing reads exactly %s; the page shows %q. A regex fits a text that has more to it", a.Aim, clip(actual, 120))
 			}
-			if missing != "" && len(found) == 0 && (a.Gone || a.All && a.Aim != nil) {
+			if missing != "" && len(found) == 0 && (a.Gone || a.All && (a.Aim != nil || whole.Loading)) {
 				why = missing
 			} else if a.All || len(found) > 0 && (why == "" || a.Any) && !a.Gone || a.Gone && len(found) == 0 {
-				if a.All && missing != "" {
+				if a.All && whole.Unread > 0 {
 					p.tell("%d embedded page(s) could not be read yet: what is in them is not among the elements", whole.Unread)
+				}
+				if a.All && whole.Loading {
+					p.tell("the page is still loading: there may be more than these elements")
 				}
 				p.found = found
 				e.noteTabRead(session, at.TabID)
@@ -430,12 +437,12 @@ func webRowName(r browser.Row) string { return strings.Join(r.Cells, " · ") }
 
 func (e *Engine) webRows(session string, a webScrollArgs) Result {
 	e.webSettled(session)
+	var whole browser.Whole
 	for start := time.Now(); ; time.Sleep(60 * time.Millisecond) {
 		at, _, err := e.webTab(session, a.TabID)
 		if err == nil && a.Element != 0 {
 			at, err = e.webFrameRead(session, at, int(a.Element))
 		}
-		var whole browser.Whole
 		if err == nil {
 			_, whole, err = e.rowNodes(session, at, int(a.Element))
 		}
@@ -448,16 +455,23 @@ func (e *Engine) webRows(session string, a webScrollArgs) Result {
 		if err != nil {
 			return e.webFailed(err)
 		}
-		if whole.Unread == 0 {
+		none := len(e.prog.web.rows) == 0
+		if whole.Unread == 0 && !(whole.Loading && none) {
 			break
 		}
 		if time.Since(start) >= unreadWait || e.prog.over() != "" {
-			if len(e.prog.web.rows) == 0 {
+			if none && whole.Loading {
+				return errorResult("no rows were found, but the page has not loaded whole: there may be some still to come")
+			}
+			if none {
 				return errorResult("no rows were found, but %d embedded page(s) could not be read yet: there may be some in them", whole.Unread)
 			}
 			e.prog.tell("%d embedded page(s) could not be read yet: rows in them are not among these", whole.Unread)
 			break
 		}
+	}
+	if whole.Loading {
+		e.prog.tell("the page is still loading: there may be more than these rows")
 	}
 	if len(e.prog.web.rows) > 0 || a.TabID != 0 {
 		e.noteTabRead(session, int(a.TabID))

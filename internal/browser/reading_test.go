@@ -1,0 +1,113 @@
+package browser
+
+import (
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// runChromeModule runs script in node, with the extension's module `name` imported as m.
+func runChromeModule(t *testing.T, name, script string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	file, err := filepath.Abs(filepath.Join("..", "..", "integrations", "chrome", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(node, "--input-type=module", "-", file)
+	cmd.Stdin = strings.NewReader(chromeStub + script)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+const chromeStub = `
+import { pathToFileURL } from "node:url";
+import assert from "node:assert/strict";
+const event = { addListener() {}, removeListener() {} };
+const answered = (result) => { const r = { result }; queueMicrotask(() => r.onsuccess?.()); return r; };
+const store = { get: () => answered(), put: () => answered(), delete: () => answered(), getAllKeys: () => answered([]) };
+globalThis.indexedDB = { open: () => answered({ transaction: () => ({ objectStore: () => store }) }) };
+globalThis.chrome = { tabs: { onRemoved: event }, runtime: { onStartup: event }, webNavigation: { onCommitted: event }, scripting: {} };
+const m = await import(pathToFileURL(process.argv[2]).href);
+`
+
+// Reading a long page again after a step tells how much of it was left out, or the agent takes
+// what the step did below the viewport for nothing done and does it twice; and a button fixed
+// to the viewport, which comes last of all lines, does not hide that most of them were left
+// out. 0.5.0 told nothing in both.
+func TestLongPageTellsWhatIsLeftOut(t *testing.T) {
+	runChromeModule(t, "listing.js", `
+const lines = Array.from({ length: 400 }, (_, i) => ({ text: "row number " + i + " of the list", bottom: (i + 1) * 20, element: i % 2 === 0 }));
+const how = { tabId: 1, document: "d", session: "s", maxChars: 12000, viewportHeight: 800 };
+const first = m.listing(lines, how);
+assert.equal(first.mode, "full");
+assert.equal(first.above + first.below + first.text.split("\n").length, 400);
+const again = m.listing([...lines, { text: "saved", bottom: 8020, element: false }], { ...how, changesOnly: true });
+assert.deepEqual([again.mode, again.text, again.above, again.below], ["changes", "", 0, first.below + 1]);
+
+const fixed = m.listing([...lines, { text: "[9] button \"Help\"", bottom: 780, element: true }], { ...how, session: "t" });
+assert.deepEqual([fixed.above, fixed.below, fixed.belowElements], [0, first.below, first.belowElements]);
+const scrolled = m.listing(lines.map((l) => ({ ...l, bottom: l.bottom - 4000 })), { ...how, session: "u" });
+assert.ok(scrolled.above > 0 && scrolled.below > 0);
+assert.equal(scrolled.above + scrolled.below + scrolled.text.split("\n").length, 400);
+const long = Array.from({ length: 60 }, (_, i) => ({ text: ("passage " + i + " ").repeat(60), bottom: (i + 1) * 100, element: false }));
+m.listing(long, { ...how, session: "w" });
+assert.equal(m.listing(long, { ...how, session: "w", changesOnly: true }).gone, 0, "a passage cut short has not gone");
+const gap = m.listing([lines[0], ...lines.slice(200)], { ...how, session: "v", viewportHeight: 5 });
+assert.equal(gap.above + gap.below + gap.text.split("\n").length, 201);
+`)
+}
+
+// Each embedded document is read in the one place it shows in: 0.5.0 gave the buttons of one
+// that answered for those of another of the same size that did not. A site the user keeps
+// agents out of is never named, and neither it nor a page the browser blocked counts as one
+// that may be read in a moment, which a program waits for and then fails.
+func TestEmbeddedPagesInTheirPlaces(t *testing.T) {
+	runChromeModule(t, "frames.js", `
+const pages = {};
+chrome.webNavigation.getAllFrames = async ({ tabId }) => pages[tabId].frames;
+chrome.webNavigation.getFrame = async () => ({ documentId: "top" });
+chrome.scripting.executeScript = ({ target, func }) => {
+  const id = target.documentIds?.[0] ?? "top";
+  const doc = pages[target.tabId].docs[id];
+  if (id !== "top" && !doc) return new Promise(() => {});
+  const result = func.name === "probeFrame" ? { index: -1, slot: null, state: "complete", age: 0, ...doc.sign } : { items: doc.items, next: 1 };
+  return Promise.resolve([{ result, documentId: id }]);
+};
+const button = (name) => ({ id: 1, role: "button", name, bottom: 1 });
+const place = (frame, src, width = 300) => ({ frame, src, width, height: 200, left: 0, top: 0, bottom: 1 });
+const frame = (documentId, url, more) => ({ frameId: documentId.charCodeAt(0), parentFrameId: 0, documentId, url, ...more });
+const sized = { width: 300, height: 200 };
+const read = async (tabId, places, frames, docs, kept = []) => {
+  pages[tabId] = { frames: [{ frameId: 0, parentFrameId: -1, documentId: "top", url: "https://page.example/" }, ...frames], docs: { top: { items: places }, ...docs } };
+  const got = await m.readDocuments({ tabId, expectOrigin: "https://page.example", frames: ["https://a.example", "https://b.example"], kept }, false);
+  return { unread: got.unread, lines: m.linesOf(got.items).map((l) => l.text) };
+};
+const buttons = (got) => got.lines.filter((l) => l.includes("button")).length;
+const a = "https://a.example/", b = "https://b.example/", no = "https://refused.example/";
+
+const [silentMoved, bothMoved, refused, blocked, normal] = await Promise.all([
+  read(1, [place(-1, a), place(-1, b)], [frame("a", a + "moved"), frame("b", b)], { b: { sign: sized, items: [button("B")] } }),
+  read(2, [place(-1, a), place(-1, b)], [frame("a", a + "moved"), frame("b", b + "moved")], { b: { sign: sized, items: [button("B")] } }),
+  read(3, [place(0, a), place(1, no), place(2, b)], [frame("a", a), frame("n", no + "moved"), frame("b", b + "moved")], { a: { sign: { index: 0 }, items: [button("A")] } }, ["https://refused.example"]),
+  read(4, [place(0, a), place(1, no)], [frame("a", a), frame("n", "chrome-error://chromewebdata/", { errorOccurred: true })], { a: { sign: { index: 0 }, items: [button("A")] } }),
+  read(5, [place(-1, a), place(-1, b, 400)], [frame("a", a + "moved"), frame("b", b + "moved")], { a: { sign: sized, items: [button("A")] }, b: { sign: { width: 400, height: 200 }, items: [button("B")] } }),
+]);
+assert.equal(silentMoved.unread, 1);
+assert.equal(buttons(silentMoved), 1);
+assert.match(silentMoved.lines[0], /not read, as it does not answer/);
+assert.equal(bothMoved.unread, 2, "nothing tells which of the two answered");
+assert.equal(buttons(bothMoved), 0);
+assert.doesNotMatch(refused.lines.join("\n"), /refused\.example/);
+assert.match(refused.lines.join("\n"), /the user does not let agents use its site/);
+assert.equal(refused.unread, 1, "the one that does not answer");
+assert.deepEqual([blocked.unread, buttons(blocked)], [0, 1]);
+assert.deepEqual([normal.unread, normal.lines.findIndex((l) => l.includes('"A"')) < normal.lines.findIndex((l) => l.includes('"B"'))], [0, true]);
+process.exit(0);
+`)
+}

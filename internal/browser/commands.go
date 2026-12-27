@@ -34,6 +34,7 @@ type TabNow struct {
 type ListedTab struct {
 	Tab
 	Focused  bool   `json:"focused"`  // the tab the user is looking at
+	Doubtful bool   `json:"-"`        // Focused, unless they are in a browser that did not answer
 	Browser  string `json:"-"`        // what its browser is called, "" while there is only one
 	Who      string `json:"-"`        // the profile it is in (Linked)
 	Idle     int    `json:"idle"`     // seconds since the user last used it, -1 when they never did
@@ -128,6 +129,7 @@ type Page struct {
 	ScrollY        int    `json:"scrollY"`
 	PageHeight     int    `json:"pageHeight"`
 	ViewportHeight int    `json:"viewportHeight"`
+	Loading        bool   `json:"loading"` // more of it may come
 }
 
 // Point is where on the screen a command acts, in points, with the frame of the window
@@ -243,7 +245,7 @@ type FoundPage struct {
 	Matches    int    `json:"matches"`
 	Shown      int    `json:"shown"`
 	TotalLines int    `json:"totalLines"`
-	Unread     int    `json:"unread"` // embedded pages that were not searched (Whole)
+	Whole             // of what was searched
 }
 
 // Find searches a tab's page (including embedded pages) by text and/or role.

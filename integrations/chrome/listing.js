@@ -28,20 +28,24 @@ const PASSAGE = 300;
  * passages cut short; above and below are how many lines are left out, belowElements how many
  * of those below are elements. A page that does not fit even so leaves out what is above the
  * viewport, so that scrolling down and reading again goes on where the last read stopped.
+ * all are the page's lines as they would be given.
  */
 function fit(lines, { maxChars, whole, viewportHeight }) {
   const size = (list) => list.reduce((n, line) => n + line.text.length + 1, 0);
+  let all = lines;
   let view = lines;
   let [above, below, belowElements] = [0, 0, 0];
   if (!whole && size(lines) > SHORT && viewportHeight > 0) {
-    view = lines.filter((line) => line.bottom > -viewportHeight / 2 && line.bottom < 2 * viewportHeight);
-    if (view.length === 0) view = lines.filter((line) => line.bottom > 0).slice(0, 1);
-    const first = lines.indexOf(view[0]);
-    const last = lines.indexOf(view.at(-1));
-    above = first;
-    below = lines.length - 1 - last;
-    belowElements = lines.slice(last + 1).filter((line) => line.element).length;
-    view = view.map((line) => (line.element || line.text.length <= PASSAGE ? line : { ...line, text: `${line.text.slice(0, PASSAGE)}… (+${line.text.length - PASSAGE} characters)` }));
+    all = lines.map((line) => (line.element || line.text.length <= PASSAGE ? line : { ...line, text: `${line.text.slice(0, PASSAGE)}… (+${line.text.length - PASSAGE} characters)` }));
+    view = all.filter((line) => line.bottom > -viewportHeight / 2 && line.bottom < 2 * viewportHeight);
+    if (view.length === 0) view = all.filter((line) => line.bottom > 0).slice(0, 1);
+    // Each line counts by where it is: a button fixed to the viewport comes last and is in view.
+    const given = new Set(view);
+    const left = all.filter((line) => !given.has(line));
+    const under = left.filter((line) => line.bottom > 0);
+    above = left.length - under.length;
+    below = under.length;
+    belowElements = under.filter((line) => line.element).length;
   }
   if (size(view) > maxChars) {
     const shown = view.filter((line) => line.bottom > 0);
@@ -61,7 +65,7 @@ function fit(lines, { maxChars, whole, viewportHeight }) {
     slice.push(line);
     used += line.text.length + 1;
   }
-  return { slice, cut, above, below, belowElements };
+  return { all, slice, cut, above, below, belowElements };
 }
 
 // Lines are compared by how many times each occurs, so a repeated line that appears once
@@ -83,20 +87,20 @@ chrome.tabs.onRemoved.addListener((tabId) => shownIn.delete(tabId));
  * changes or nothing.
  */
 export function listing(lines, { tabId, document, session, maxChars, whole, viewportHeight, changesOnly, peek }) {
-  const { slice, cut, above, below, belowElements } = fit(lines, { maxChars, whole, viewportHeight });
+  const { all, slice, cut, above, below, belowElements } = fit(lines, { maxChars, whole, viewportHeight });
   const left = { truncated: cut, above, below, belowElements };
   if (shownIn.get(tabId)?.document !== document) shownIn.set(tabId, { document, sessions: new Map() });
   const { sessions } = shownIn.get(tabId);
   const shown = sessions.get(session);
   const text = (list) => list.map((line) => line.text).join("\n");
   if (changesOnly && shown) {
-    const left = new Map(shown.counts);
+    const unmatched = new Map(shown.counts);
     let fresh = slice.filter((line) => {
-      const times = left.get(line.text) ?? 0;
-      left.set(line.text, times - 1);
+      const times = unmatched.get(line.text) ?? 0;
+      unmatched.set(line.text, times - 1);
       return times <= 0;
     });
-    const now = counts(lines);
+    const now = counts(all);
     let gone = 0;
     const next = new Map();
     for (const [line, times] of shown.counts) {

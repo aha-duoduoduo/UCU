@@ -61,6 +61,14 @@ const pageUnchanged = "Page unchanged since the last read"
 
 // pageText renders a page for the agent.
 func pageText(tab int, page browser.Page, note string) string {
+	text := pageLines(tab, page, note)
+	if page.Loading {
+		text += "The page is still loading: there may be more to it. Read it again in a moment.\n"
+	}
+	return text
+}
+
+func pageLines(tab int, page browser.Page, note string) string {
 	var b strings.Builder
 	if note != "" {
 		b.WriteString(note + "\n")
@@ -70,7 +78,7 @@ func pageText(tab int, page browser.Page, note string) string {
 		if page.Truncated || page.Above > 0 || page.Below > 0 {
 			fmt.Fprintf(&b, "Only part of the page was compared (%d lines omitted above, %d below). Changes outside it are unknown.\n", page.Above, page.Below)
 			if page.Text == "" {
-				fmt.Fprintf(&b, "%d previously listed line(s) gone. Scroll or raise max_chars to check the rest.\n", page.Gone)
+				fmt.Fprintf(&b, "%d previously listed line(s) gone. Scroll, or read with full, to check the rest.\n", page.Gone)
 				return b.String()
 			}
 		} else {

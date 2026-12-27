@@ -399,8 +399,15 @@ func (e *Engine) webFind(session string, a webFindArgs) Result {
 	if found.Unread > 0 {
 		fmt.Fprintf(&b, "%d embedded page(s) could not be read now and were not searched.\n", found.Unread)
 	}
+	if found.Loading {
+		b.WriteString("The page is still loading: only what had come was searched, so what is missing here may still come. Search again in a moment.\n")
+	}
 	if found.Matches == 0 {
-		fmt.Fprintf(&b, "No matches in %d page lines.\n", found.TotalLines)
+		if found.Loading || found.Unread > 0 {
+			fmt.Fprintf(&b, "No matches in the %d lines that could be read.\n", found.TotalLines)
+		} else {
+			fmt.Fprintf(&b, "No matches in %d page lines.\n", found.TotalLines)
+		}
 		return Result{Text: b.String()}
 	}
 	fmt.Fprintf(&b, "Matched %d of %d lines (showing %d; pass [number] as element):\n%s\n", found.Matches, found.TotalLines, found.Shown, found.Text)
