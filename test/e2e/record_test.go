@@ -89,7 +89,8 @@ func TestReplayStopsBeforeNextClick(t *testing.T) {
 			if partial {
 				want = "could not be read back"
 			}
-			if err == nil || !strings.Contains(string(result), want) || !eq(path, "count", 1)() {
+			// The write may have been done: resuming must not send it again.
+			if err == nil || !strings.Contains(string(result), want) || !strings.Contains(string(result), "--from 2") || !eq(path, "count", 1)() {
 				t.Fatalf("replay continued or stopped for the wrong reason: %s", result)
 			}
 		})
