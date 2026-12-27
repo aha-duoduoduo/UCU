@@ -229,7 +229,7 @@ func ask[T any](c Calls, links []*link, command string, args func(*link) any) (g
 	for _, l := range links {
 		go func() {
 			h := heard[T]{link: l}
-			h.err = c.send(l, command, At{}, args(l), &h.got)
+			h.err = c.send(l, command, asks, At{}, args(l), &h.got)
 			answers <- h
 		}()
 	}
@@ -352,7 +352,7 @@ func (c Calls) Open(url string, group Group, among []string) (Opened, error) {
 	if err != nil {
 		return o, err
 	}
-	err = c.send(l, "open", At{group: &group, Sites: []string{url}}, struct {
+	err = c.send(l, "open", acts, At{group: &group, Sites: []string{url}}, struct {
 		URL string `json:"url"`
 	}{url}, &o)
 	if err == nil {
@@ -369,7 +369,7 @@ func (c Calls) EndSession(session string, tabs []int) error {
 	var all sync.WaitGroup
 	for i, l := range links {
 		all.Go(func() {
-			failed[i] = c.send(l, "endSession", At{}, struct {
+			failed[i] = c.send(l, "endSession", asks, At{}, struct {
 				sessionArgs
 				Tabs []int `json:"tabs"`
 			}{sessionArgs{session, c.hub.ownGroup(l, session)}, c.hub.idsIn(l, tabs)}, nil)

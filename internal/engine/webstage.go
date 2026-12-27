@@ -326,7 +326,7 @@ func (e *Engine) webKey(session string, a webKeyArgs) Result {
 		}
 		if a.Element != 0 {
 			if err := web.Focus(at, int(a.Element)); err != nil {
-				return webDone{}, err
+				return webDone{undone: true}, err
 			}
 		}
 		tab, err := web.Tab(at.TabID)

@@ -164,7 +164,7 @@ type elementArgs struct {
 // Tab describes one tab as it is now.
 func (c Calls) Tab(id int) (TabNow, error) {
 	var t TabNow
-	l, err := c.do("tab", At{TabID: id}, nil, &t)
+	l, err := c.do("tab", asks, At{TabID: id}, nil, &t)
 	if err == nil {
 		c.hub.give(l, &t.ID)
 		c.hub.give(l, &t.Shown)
@@ -175,7 +175,7 @@ func (c Calls) Tab(id int) (TabNow, error) {
 // Frame is the embedded document an element is in.
 func (c Calls) Frame(at At, element int) (Frame, error) {
 	var f Frame
-	_, err := c.do("frame", at, elementArgs{element}, &f)
+	_, err := c.do("frame", asks, at, elementArgs{element}, &f)
 	return f, err
 }
 
@@ -196,7 +196,7 @@ type Answer struct {
 // Navigate sends a tab to url and waits for the page to load.
 func (c Calls) Navigate(at At, url string) (Went, error) {
 	var r Went
-	_, err := c.do("navigate", at, struct {
+	_, err := c.do("navigate", acts|inPage, at, struct {
 		URL string `json:"url"`
 	}{url}, &r)
 	return r, err
@@ -216,13 +216,13 @@ func (c Calls) Ready(at At) error {
 
 // Settle waits for a page load under way in a tab.
 func (c Calls) Settle(at At) error {
-	_, err := c.do("settle", at, nil, nil)
+	_, err := c.do("settle", asks, at, nil, nil)
 	return err
 }
 
 // Close closes a tab.
 func (c Calls) Close(at At) error {
-	_, err := c.do("close", at, nil, nil)
+	_, err := c.do("close", acts|inPage, at, nil, nil)
 	return err
 }
 
@@ -251,7 +251,7 @@ type FoundPage struct {
 // Find searches a tab's page (including embedded pages) by text and/or role.
 func (c Calls) Find(at At, text, role string, limit int) (FoundPage, error) {
 	var r FoundPage
-	_, err := c.do("find", at, struct {
+	_, err := c.do("find", inPage, at, struct {
 		Text  string `json:"text,omitempty"`
 		Role  string `json:"role,omitempty"`
 		Limit int    `json:"limit,omitempty"`
@@ -262,7 +262,7 @@ func (c Calls) Find(at At, text, role string, limit int) (FoundPage, error) {
 // Snapshot reads a tab's page as text.
 func (c Calls) Snapshot(at At, how Reading) (Page, error) {
 	var p Page
-	_, err := c.do("snapshot", at, how, &p)
+	_, err := c.do("snapshot", inPage, at, how, &p)
 	return p, err
 }
 
@@ -301,7 +301,7 @@ func (c Calls) Elements(at At) ([]Item, Whole, error) {
 		Whole
 		Items []Item `json:"items"`
 	}
-	_, err := c.do("elements", at, nil, &r)
+	_, err := c.do("elements", inPage, at, nil, &r)
 	return r.Items, r.Whole, err
 }
 
@@ -317,7 +317,7 @@ type Changes struct {
 
 func (c Calls) Changes(at At) (Changes, error) {
 	var r Changes
-	_, err := c.do("changes", at, nil, &r)
+	_, err := c.do("changes", inPage, at, nil, &r)
 	return r, err
 }
 
@@ -326,7 +326,7 @@ func (c Calls) Changes(at At) (Changes, error) {
 // Modal names the modal dialog open over the page, if one is.
 func (c Calls) Unusable(at At, elements []int) (Unusable, error) {
 	var r Unusable
-	_, err := c.do("unusable", at, map[string]any{"elements": elements}, &r)
+	_, err := c.do("unusable", inPage, at, map[string]any{"elements": elements}, &r)
 	return r, err
 }
 
@@ -344,19 +344,19 @@ type Quiet struct {
 
 func (c Calls) Quiet(at At) (Quiet, error) {
 	var r Quiet
-	_, err := c.do("quiet", at, nil, &r)
+	_, err := c.do("quiet", inPage, at, nil, &r)
 	return r, err
 }
 
 // Hover has the pointer come over an element, as the page's script hears of it.
 func (c Calls) Hover(at At, element int) error {
-	_, err := c.do("hover", at, elementArgs{element}, nil)
+	_, err := c.do("hover", acts|inPage, at, elementArgs{element}, nil)
 	return err
 }
 
 // Probe is answered by the page at once unless something holds its script up.
 func (c Calls) Probe(at At) error {
-	_, err := c.do("probe", at, nil, nil)
+	_, err := c.do("probe", inPage, at, nil, nil)
 	return err
 }
 
@@ -366,7 +366,7 @@ func (c Calls) KeptInView(at At) (bool, error) {
 	var r struct {
 		InView bool `json:"inView"`
 	}
-	_, err := c.do("keptInView", at, nil, &r)
+	_, err := c.do("keptInView", asks, at, nil, &r)
 	return r.InView, err
 }
 
@@ -386,21 +386,21 @@ func (c Calls) Rows(at At, element int) ([]Row, Whole, error) {
 		Whole
 		Rows []Row `json:"rows"`
 	}
-	_, err := c.do("rows", at, elementArgs{element}, &r)
+	_, err := c.do("rows", inPage, at, elementArgs{element}, &r)
 	return r.Rows, r.Whole, err
 }
 
 // Subject is what an element is now.
 func (c Calls) Subject(at At, element int) (Subject, error) {
 	var r Subject
-	_, err := c.do("name", at, elementArgs{element}, &r)
+	_, err := c.do("name", inPage, at, elementArgs{element}, &r)
 	return r, err
 }
 
 // Point is where an element is on the screen, scrolled into view.
 func (c Calls) Point(at At, element int) (Point, error) {
 	var p Point
-	_, err := c.do("point", at, elementArgs{element}, &p)
+	_, err := c.do("point", inPage, at, elementArgs{element}, &p)
 	return p, err
 }
 
@@ -434,7 +434,7 @@ type Unseen struct {
 func (c Calls) Click(at At, element int, force bool, settle int, group Group) (Acted, error) {
 	var r Acted
 	at.group = &group
-	l, err := c.do("click", at, struct {
+	l, err := c.do("click", acts|inPage, at, struct {
 		elementArgs
 		Force  bool `json:"force,omitempty"`
 		Settle int  `json:"settle,omitempty"`
@@ -464,7 +464,7 @@ type Typed struct {
 func (c Calls) Type(at At, element int, text string, submit bool, settle int, group Group) (Typed, error) {
 	var r Typed
 	at.group = &group
-	l, err := c.do("type", at, struct {
+	l, err := c.do("type", acts|inPage, at, struct {
 		elementArgs
 		Text   string `json:"text"`
 		Submit bool   `json:"submit"`
@@ -494,7 +494,7 @@ func (c Calls) WaitPaint(at At) (bool, error) {
 	var r struct {
 		Painted bool `json:"painted"`
 	}
-	_, err := c.do("waitPaint", at, nil, &r)
+	_, err := c.do("waitPaint", inPage, at, nil, &r)
 	return r.Painted, err
 }
 
@@ -503,7 +503,7 @@ func (c Calls) WaitPaint(at At) (bool, error) {
 // load while there is more to scroll to.
 func (c Calls) Scroll(at At, element int, direction string, pages float64, settle int) (Scrolled, error) {
 	var r Scrolled
-	_, err := c.do("scroll", at, struct {
+	_, err := c.do("scroll", acts|inPage, at, struct {
 		elementArgs
 		Direction string  `json:"direction"`
 		Pages     float64 `json:"pages"`
@@ -542,7 +542,7 @@ type Spots struct {
 // the window, which goes to whatever is there.
 func (c Calls) Spots(at At, from, to int, dx, dy float64, reach, real bool) (Spots, error) {
 	var s Spots
-	_, err := c.do("spots", at, struct {
+	_, err := c.do("spots", inPage, at, struct {
 		elementArgs
 		To    int     `json:"to"`
 		DX    float64 `json:"dx"`
@@ -563,7 +563,7 @@ func (c Calls) DropCheck(at At, from, to int, x, y float64, toMid *PagePoint, ex
 		ExpectDropID int        `json:"expectDropId,omitempty"`
 	}
 	var s Spots
-	_, err := c.do("spots", at, struct {
+	_, err := c.do("spots", inPage, at, struct {
 		elementArgs
 		To        int   `json:"to,omitempty"`
 		DropCheck check `json:"dropCheck"`
@@ -595,7 +595,7 @@ type DragEnd struct {
 func (c Calls) Press(at At, element int, path []PagePoint, up float64, reach bool, end *DragEnd, group Group) (Pressed, error) {
 	var r Pressed
 	at.group = &group
-	l, err := c.do("press", at, struct {
+	l, err := c.do("press", acts|inPage, at, struct {
 		elementArgs
 		Path  []PagePoint `json:"path"`
 		Up    float64     `json:"up"`
@@ -612,7 +612,7 @@ func (c Calls) Show(at At) (before int, err error) {
 	var r struct {
 		ShownBefore *int `json:"shownBefore"`
 	}
-	l, err := c.do("show", at, nil, &r)
+	l, err := c.do("show", acts, at, nil, &r)
 	if err != nil || r.ShownBefore == nil {
 		return 0, err
 	}
@@ -627,7 +627,7 @@ func (c Calls) ShowBack(tabs []int, before int) error {
 	if err != nil || before == 0 {
 		return err
 	}
-	_, err = c.do("showBack", At{TabID: before}, struct {
+	_, err = c.do("showBack", asks, At{TabID: before}, struct {
 		Shown []int `json:"shown"`
 	}{c.hub.idsIn(l, tabs)}, nil)
 	return err
@@ -653,7 +653,7 @@ type Staged struct {
 func (c Calls) Stage(at At, group Group, opened bool, drawn []Rect) (Staged, error) {
 	var r Staged
 	at.group = &group
-	_, err := c.do("stage", at, struct {
+	_, err := c.do("stage", acts, at, struct {
 		Opened bool   `json:"opened"`
 		Drawn  []Rect `json:"drawn,omitempty"` // where a window made now draws; none: anywhere
 	}{opened, drawn}, &r)
@@ -662,7 +662,7 @@ func (c Calls) Stage(at At, group Group, opened bool, drawn []Rect) (Staged, err
 
 // Unstage has a tab Stage showed go back to the window it was in, into the session's group.
 func (c Calls) Unstage(tab int, group Group) error {
-	_, err := c.do("unstage", At{TabID: tab, group: &group}, nil, nil)
+	_, err := c.do("unstage", asks, At{TabID: tab, group: &group}, nil, nil)
 	return err
 }
 
@@ -676,12 +676,12 @@ type Shot struct {
 // Capture takes a picture of the page a tab shows, while its window shows that tab.
 func (c Calls) Capture(at At) (Shot, error) {
 	var r Shot
-	_, err := c.do("capture", at, nil, &r)
+	_, err := c.do("capture", inPage, at, nil, &r)
 	return r, err
 }
 
 // Focus gives an element of the page the keyboard, for keys from outside it.
 func (c Calls) Focus(at At, element int) error {
-	_, err := c.do("focus", at, elementArgs{element}, nil)
+	_, err := c.do("focus", inPage, at, elementArgs{element}, nil)
 	return err
 }

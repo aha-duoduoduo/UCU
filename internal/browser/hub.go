@@ -309,7 +309,7 @@ func (l *link) name(h *Hub) {
 		Build    string `json:"build"`
 	}
 	c := Calls{hub: h, ctx: context.Background()}
-	err := c.send(l, "hello", At{}, map[string]string{"build": h.build}, &r)
+	err := c.send(l, "hello", asks, At{}, map[string]string{"build": h.build}, &r)
 	l.ready = err == nil && (h.build == "" || r.Build == h.build)
 	l.needsReload = h.build != "" && (Code(err) == "unknown_command" || err == nil && !l.ready)
 	if h.build != "" && (l.needsReload || l.ready) {
@@ -419,16 +419,16 @@ func (h *Hub) For(ctx context.Context, ready func(At) error, stalled Stalled) Ca
 // do sends a command about a tab, or the browser for tab 0, waits for its reply and decodes
 // the reply's result into result, which is nil for a command that returns nothing to use.
 // extra are the command's arguments beside at. The link is that of the tab's browser.
-func (c Calls) do(command string, at At, extra, result any) (*link, error) {
+func (c Calls) do(command string, kind kind, at At, extra, result any) (*link, error) {
 	l, id, err := c.hub.find(c.ctx, at.TabID)
 	if err != nil {
 		return nil, err
 	}
-	return l, c.sendFor(l, command, at, id, extra, result)
+	return l, c.sendFor(l, command, kind, at, id, extra, result)
 }
 
-func (c Calls) send(l *link, command string, at At, extra, result any) error {
-	return c.sendFor(l, command, at, at.TabID, extra, result)
+func (c Calls) send(l *link, command string, kind kind, at At, extra, result any) error {
+	return c.sendFor(l, command, kind, at, at.TabID, extra, result)
 }
 
 // ended is why nobody waits for the call any more: it was given up, or its time is over.
@@ -439,7 +439,7 @@ func (c Calls) ended() error {
 	return &Error{Code: "stopped", Message: "the call was cancelled"}
 }
 
-func (c Calls) sendFor(l *link, command string, given At, id int, extra, result any) error {
+func (c Calls) sendFor(l *link, command string, kind kind, given At, id int, extra, result any) error {
 	session := ""
 	if given.group != nil {
 		group := *given.group
@@ -447,7 +447,7 @@ func (c Calls) sendFor(l *link, command string, given At, id int, extra, result 
 		group.ID = c.hub.ownGroup(l, group.Session)
 		extra = withGroup{extra, group}
 	}
-	acts := actCommands[command]
+	acts := kind&acts != 0
 	stop := func() error { // why to go no further
 		if c.ctx.Err() != nil {
 			return c.ended()
@@ -518,7 +518,7 @@ func (c Calls) sendFor(l *link, command string, given At, id int, extra, result 
 			if err := stop(); err != nil {
 				return giveUp(err)
 			}
-			if c.stalled == nil || !pageCommands[command] {
+			if c.stalled == nil || kind&inPage == 0 {
 				continue
 			}
 			if why := c.stalled(given, command, time.Since(sent)); why != nil {
@@ -570,8 +570,15 @@ func joined(a, b any) (json.RawMessage, error) {
 	return append(append(x[:len(x)-1], ','), y[1:]...), nil
 }
 
-// actCommands do something in the browser.
-var actCommands = map[string]bool{"open": true, "hover": true, "click": true, "type": true, "press": true, "scroll": true, "navigate": true, "close": true, "show": true, "stage": true}
+// kind is what a command does, said where it is sent.
+type kind int
+
+const (
+	acts   kind = 1 << iota // does something in the browser
+	inPage                  // waits for the page: a dialog it has open holds the command up
+
+	asks kind = 0 // only asks the extension
+)
 
 // stallLook is how often a command without an answer is looked into.
 const stallLook = 300 * time.Millisecond

@@ -455,6 +455,7 @@ type webDone struct {
 	took    bool       // a field holds what was written into it
 	typed   bool       // it was written into a field
 	settled bool       // the action already waited for DOM mutations to settle (e.g. scroll)
+	undone  bool       // with an error: nothing had been done in the page yet
 	in      browser.At // where it was done
 }
 
@@ -507,6 +508,12 @@ func (e *Engine) webAct(session string, s webStep) Result {
 		}
 	}
 	done.in = at
+	if err != nil && done.undone {
+		if aimed {
+			e.cursorFail(session)
+		}
+		return e.webFailed(err)
+	}
 	e.begun(err)
 	if err != nil {
 		if held := e.hold(session, err, at, tab, agreed); held != nil {
