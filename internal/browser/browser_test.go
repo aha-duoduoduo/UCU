@@ -531,21 +531,62 @@ func TestDisabledExtensionUpdate(t *testing.T) {
 	}
 }
 
+// The notice stayed for a week in the user's menu bar after test browsers that were long gone
+// had connected (2026-12-21): it is for browsers that are open and profiles that are there.
+func TestNoticeIsForBrowsersThatAreOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		home, data := t.TempDir(), t.TempDir()
+		profile := filepath.Join(data, "Profile 1")
+		store := filepath.Join(profile, "IndexedDB", "chrome-extension_"+ExtensionID+"_0.indexeddb.leveldb")
+		if err := errors.Join(os.MkdirAll(store, 0o755), os.WriteFile(filepath.Join(store, "000003.log"), []byte("one"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		open, shown := true, false
+		h := NewHub()
+		h.Running = func(dir string) bool { return open && dir == data }
+		h.WatchExtension(home, "new", func(on bool) { shown = on })
+		h.extensionStatus("one", true, data)
+		expect := func(want bool, when string) {
+			t.Helper()
+			time.Sleep(2 * time.Minute)
+			synctest.Wait()
+			if shown != want {
+				t.Fatalf("%s: shown=%t", when, shown)
+			}
+		}
+		expect(true, "switched off as it reloaded")
+		if err := os.WriteFile(filepath.Join(data, "Local State"), []byte(`{"profile":{"info_cache":{"Profile 1":{"name":"Work"}}}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		open = false
+		expect(false, "browser closed")
+		open = true
+		expect(true, "browser open again")
+		if err := os.RemoveAll(profile); err != nil {
+			t.Fatal(err)
+		}
+		expect(false, "profile deleted")
+		if _, err := os.Stat(filepath.Join(home, "extension-outdated.json")); !os.IsNotExist(err) {
+			t.Fatalf("still noted: %v", err)
+		}
+	})
+}
+
 func TestUnusedProfileNoticeExpires(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		home := t.TempDir()
 		h := NewHub()
 		shown := false
 		h.WatchExtension(home, "new", func(on bool) { shown = on })
-		h.extensionStatus("unused", true)
+		h.extensionStatus("unused", true, "")
 		time.Sleep(5 * 24 * time.Hour)
-		h.extensionStatus("other", true)
+		h.extensionStatus("other", true, "")
 		time.Sleep(3 * 24 * time.Hour)
 		synctest.Wait()
 		if !shown {
 			t.Fatal("the second profile still needs to reload")
 		}
-		h.extensionStatus("other", false)
+		h.extensionStatus("other", false, "")
 		if shown {
 			t.Fatal("an unused profile keeps the notice on after seven days")
 		}
@@ -553,7 +594,7 @@ func TestUnusedProfileNoticeExpires(t *testing.T) {
 		if shown {
 			t.Fatal("an expired notice returned on restart")
 		}
-		h.extensionStatus("last", true)
+		h.extensionStatus("last", true, "")
 		time.Sleep(8 * 24 * time.Hour)
 		synctest.Wait()
 		if shown {

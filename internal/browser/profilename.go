@@ -7,18 +7,18 @@ import (
 	"path/filepath"
 )
 
-// profileName is the name the user gave the browser profile, in dataDir, whose UCU extension
-// keeps instance ("工作", "个人"), "" when it is not found. No browser tells an extension its
+// profileOf is the folder of the browser profile, in dataDir, whose UCU extension keeps
+// instance, and the name the user gave it ("工作", "个人"), "" when it is not found. No browser tells an extension its
 // profile, so the profile is the one whose folder holds the instance: the extension keeps it in
 // IndexedDB, which Chrome 154 stores as SQLite, the string as it is (2026-12-18). The names are
 // in the data folder's Local State.
-func profileName(dataDir, instance string) string {
+func profileOf(dataDir, instance string) (folder, name string) {
 	if dataDir == "" || instance == "" {
-		return ""
+		return "", ""
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, "Local State"))
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var state struct {
 		Profile struct {
@@ -28,20 +28,26 @@ func profileName(dataDir, instance string) string {
 		} `json:"profile"`
 	}
 	if json.Unmarshal(raw, &state) != nil {
-		return ""
+		return "", ""
 	}
 	for dir, info := range state.Profile.InfoCache {
-		if info.Name != "" && keeps(filepath.Join(dataDir, dir, "IndexedDB"), instance) {
-			return info.Name
+		if folder := filepath.Join(dataDir, dir); keeps(folder, instance) {
+			return folder, info.Name
 		}
 	}
-	return ""
+	return "", ""
 }
 
-// keeps is whether a file of the UCU extension's IndexedDB in folder holds text.
-func keeps(folder, text string) bool {
-	stores, _ := filepath.Glob(filepath.Join(folder, "chrome-extension_"+ExtensionID+"_*"))
-	for _, store := range stores {
+// extensionData are the stores of the UCU extension's IndexedDB in a profile's folder. They go
+// away with the extension.
+func extensionData(profile string) []string {
+	stores, _ := filepath.Glob(filepath.Join(profile, "IndexedDB", "chrome-extension_"+ExtensionID+"_*"))
+	return stores
+}
+
+// keeps is whether the UCU extension's IndexedDB in a profile's folder holds text.
+func keeps(profile, text string) bool {
+	for _, store := range extensionData(profile) {
 		found := false
 		_ = filepath.WalkDir(store, func(path string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() || found {

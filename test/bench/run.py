@@ -21,6 +21,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -160,7 +161,9 @@ def ucu_call(ucu_bin: Path, env: dict, tool: str, args: dict) -> tuple[int, str]
     return p.returncode, p.stdout + p.stderr
 
 
-def setup_extension_host(ext_dir: Path, ucu_bin: Path, profile: Path):
+def setup_extension_host(ext_dir: Path, ucu_bin: Path, profile: Path, home: Path):
+    """Registers ucu_bin with the test browser, tied to home: started without UCU_HOME, as by
+    scripts that used this on 2026-12-21, a browser linked to the user's own UCU."""
     nmh = profile / "NativeMessagingHosts"
     nmh.mkdir(parents=True, exist_ok=True)
     ident = {}
@@ -172,10 +175,13 @@ def setup_extension_host(ext_dir: Path, ucu_bin: Path, profile: Path):
     key_b64 = json.loads((ext_dir / "manifest.json").read_text())["key"]
     digest = hashlib.sha256(base64.b64decode(key_b64)).hexdigest()[:32]
     ext_id = "".join(chr(ord("a") + int(c, 16)) for c in digest)
+    host = profile / "ucu-host"
+    host.write_text(f'#!/bin/sh\nUCU_HOME={shlex.quote(str(home))} exec {shlex.quote(str(ucu_bin))} "$@"\n')
+    host.chmod(0o755)
     (nmh / f"{host_name}.json").write_text(json.dumps({
         "name": host_name,
         "description": "UCU benchmark host",
-        "path": str(ucu_bin),
+        "path": str(host),
         "type": "stdio",
         "allowed_origins": [f"chrome-extension://{ext_id}/"],
     }))
@@ -210,7 +216,7 @@ def run_ucu_benchmarks(tmp: Path, ucu_bin: Path, ext_dir: Path, pages_bin: Path,
         procs.append(mcp.proc)
 
         profile = tmp / "cpu"
-        setup_extension_host(ext_dir, ucu_bin, profile)
+        setup_extension_host(ext_dir, ucu_bin, profile, home)
         chrome_proc = subprocess.Popen(
             [
                 str(chrome_bin), f"--user-data-dir={profile}", f"--load-extension={ext_dir}",
@@ -546,7 +552,7 @@ def run_agent_benchmarks(tmp: Path, ucu_bin: Path, ext_dir: Path, pages_bin: Pat
             time.sleep(0.05)
 
         profile = tmp / "cpa"
-        setup_extension_host(ext_dir, ucu_bin, profile)
+        setup_extension_host(ext_dir, ucu_bin, profile, home)
         chrome_proc = subprocess.Popen(
             [
                 str(chrome_bin), f"--user-data-dir={profile}", f"--load-extension={ext_dir}",

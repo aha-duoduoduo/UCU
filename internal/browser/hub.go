@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"math/rand/v2"
 	"os"
@@ -130,19 +131,36 @@ type Hub struct {
 	build     string
 	outdated  func(bool)
 	stalePath string
-	Name      func(pid int) string // browser name for a process
-	DataDir   func(pid int) string // the folder of a browser process's profiles
-	Folder    string               // where Chrome loads the extension from, set before the hub is used
+	Name      func(pid int) string      // browser name for a process
+	DataDir   func(pid int) string      // the folder of a browser process's profiles
+	Running   func(dataDir string) bool // whether the user has a browser with that folder open
+	Folder    string                    // where Chrome loads the extension from, set before the hub is used
 
 	mu       sync.Mutex
 	links    []*link
-	arrived  chan struct{}        // closed when a link attaches, then replaced
-	due      time.Time            // until when a call waits for one; later there is no extension
-	tabs     map[int]place        // the tabs given out, by the number they were given
-	groups   map[groupOf]int      // the tab groups of sessions, as last reported
-	stale    map[string]time.Time // Last outdated handshake, by profile.
+	arrived  chan struct{}       // closed when a link attaches, then replaced
+	due      time.Time           // until when a call waits for one; later there is no extension
+	tabs     map[int]place       // the tabs given out, by the number they were given
+	groups   map[groupOf]int     // the tab groups of sessions, as last reported
+	stale    map[string]outdated // the last outdated handshake, by profile
 	expiry   *time.Timer
 	profiles map[string][]string // the profiles seen, by what their browser is called
+}
+
+// outdated is a profile whose extension was not of this build when it was last heard of.
+type outdated struct {
+	Seen    time.Time `json:"seen"`
+	DataDir string    `json:"dataDir,omitempty"` // its browser's, "" when that is not known
+	Profile string    `json:"profile,omitempty"` // its folder, "" when it was not found
+}
+
+// gone reports that the profile, or the extension in it, is no longer there.
+func (o outdated) gone() bool {
+	if o.Profile != "" {
+		return len(extensionData(o.Profile)) == 0
+	}
+	_, err := os.Stat(o.DataDir)
+	return o.DataDir != "" && errors.Is(err, fs.ErrNotExist)
 }
 
 // groupOf names a session's tab group in one browser profile.
@@ -165,13 +183,14 @@ func (h *Hub) WatchExtension(home, build string, notify func(bool)) {
 	h.Folder = Folder(home)
 	h.build, h.outdated = build, notify
 	h.stalePath = filepath.Join(home, "extension-outdated.json")
-	var stale map[string]time.Time
+	var stale map[string]outdated
 	data, err := os.ReadFile(h.stalePath)
 	if err == nil {
 		err = json.Unmarshal(data, &stale)
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("read extension status: %v", err)
+		_ = os.Remove(h.stalePath)
 	}
 	if err == nil && len(stale) > 0 {
 		h.mu.Lock()
@@ -238,7 +257,7 @@ func (h *Hub) Serve(dec *json.Decoder, w io.Writer, pid int) {
 	l.mu.Unlock()
 }
 
-func (h *Hub) extensionStatus(instance string, stale bool) {
+func (h *Hub) extensionStatus(instance string, stale bool, dataDir string) {
 	if h.outdated == nil {
 		return
 	}
@@ -246,9 +265,9 @@ func (h *Hub) extensionStatus(instance string, stale bool) {
 	defer h.mu.Unlock()
 	if stale {
 		if h.stale == nil {
-			h.stale = make(map[string]time.Time)
+			h.stale = make(map[string]outdated)
 		}
-		h.stale[instance] = time.Now()
+		h.stale[instance] = outdated{Seen: time.Now(), DataDir: dataDir}
 	} else {
 		before := len(h.stale)
 		delete(h.stale, instance)
@@ -260,32 +279,44 @@ func (h *Hub) extensionStatus(instance string, stale bool) {
 	h.refreshNotices(true)
 }
 
-const noticeLifetime = 7 * 24 * time.Hour
+const (
+	noticeLifetime = 7 * 24 * time.Hour
+	noticeLook     = time.Minute // how often what the notice depends on is looked at while it is due
+)
 
+// refreshNotices has the user told to reload the extension while a browser is open that needs
+// it. One that is closed loads the new files as it starts; one that Chrome switched off as it
+// reloaded is not heard of again, so a notice outlasts its link. A profile that was deleted, or
+// had the extension taken out, needs nothing.
 func (h *Hub) refreshNotices(changed bool) {
 	if h.expiry != nil {
 		h.expiry.Stop()
 		h.expiry = nil
 	}
 	now := time.Now()
-	var next time.Time
-	for profile, seen := range h.stale {
-		until := seen.Add(noticeLifetime)
-		if !until.After(now) {
-			delete(h.stale, profile)
+	due := false
+	for instance, one := range h.stale {
+		if one.Profile == "" { // one just made is not written down at first
+			if one.Profile, _ = profileOf(one.DataDir, instance); one.Profile != "" {
+				h.stale[instance] = one
+				changed = true
+			}
+		}
+		if !one.Seen.Add(noticeLifetime).After(now) || one.gone() {
+			delete(h.stale, instance)
 			changed = true
-		} else if next.IsZero() || until.Before(next) {
-			next = until
+		} else {
+			due = due || one.DataDir == "" || h.Running == nil || h.Running(one.DataDir)
 		}
 	}
-	if !next.IsZero() {
-		h.expiry = time.AfterFunc(next.Sub(now), func() {
+	if len(h.stale) > 0 {
+		h.expiry = time.AfterFunc(noticeLook, func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			h.refreshNotices(false)
 		})
 	}
-	h.outdated(len(h.stale) != 0)
+	h.outdated(due)
 	if !changed {
 		return
 	}
@@ -312,17 +343,19 @@ func (l *link) name(h *Hub) {
 	err := c.send(l, "hello", asks, At{}, map[string]string{"build": h.build}, &r)
 	l.ready = err == nil && (h.build == "" || r.Build == h.build)
 	l.needsReload = h.build != "" && (Code(err) == "unknown_command" || err == nil && !l.ready)
+	var dataDir string
+	if h.DataDir != nil {
+		dataDir = h.DataDir(l.pid)
+		_, l.user = profileOf(dataDir, r.Instance)
+	}
 	if h.build != "" && (l.needsReload || l.ready) {
-		h.extensionStatus(r.Instance, l.needsReload)
+		h.extensionStatus(r.Instance, l.needsReload, dataDir)
 	}
 	l.who = fmt.Sprintf("%s/%d", r.Instance, l.pid)
 	if r.Instance == "" {
 		l.who = l.token
 	}
 	l.app, l.nth = h.numbered(l.who, l.pid)
-	if h.DataDir != nil {
-		l.user = profileName(h.DataDir(l.pid), r.Instance)
-	}
 	close(l.named)
 }
 
