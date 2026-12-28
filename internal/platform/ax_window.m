@@ -6,9 +6,25 @@
 
 extern AXUIElementRef _AXUIElementCreateWithRemoteToken(CFDataRef token);
 
+// What another process draws in an app's window (the content of a save panel) names the hidden
+// window that process draws it from; the elements it lies in name the app's own (macOS 27.3.1,
+// 2026-12-28: field and split group the service's, the sheet around them the app's).
+static uint32_t ucu_own_window(AXUIElementRef el, uint32_t wid) {
+    pid_t pid = 0;
+    AXUIElementGetPid(el, &pid);
+    id cur = (__bridge id)el;
+    for (int depth = 0; cur && depth < 60; depth++) {
+        CGWindowID got = 0;
+        if (_AXUIElementGetWindow((__bridge AXUIElementRef)cur, &got) == kAXErrorSuccess && (!depth || got != wid) &&
+            [ucu_window_info(got)[(id)kCGWindowOwnerPID] intValue] == pid) return got;
+        cur = ucu_attr((__bridge AXUIElementRef)cur, kAXParentAttribute);
+    }
+    return wid;
+}
+
 uint32_t ucu_window_id_of(AXUIElementRef el) {
     CGWindowID wid = 0;
-    if (_AXUIElementGetWindow(el, &wid) == kAXErrorSuccess) return wid;
+    if (_AXUIElementGetWindow(el, &wid) == kAXErrorSuccess) return ucu_own_window(el, wid);
     id win = ucu_attr(el, kAXWindowAttribute);
     if (win && _AXUIElementGetWindow((__bridge AXUIElementRef)win, &wid) == kAXErrorSuccess) return wid;
     return 0;
