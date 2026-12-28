@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -104,4 +105,31 @@ func TestOtherSpacePanel(t *testing.T) {
 	}
 	call(t, "click", map[string]any{"app": app, "target": "Done"})
 	eventually(t, "the panel closed", eq(statePath, "panel", false))
+}
+
+// A window raised within its app in the background is before the app's others, also before
+// one that lies over the user's own windows, and is then the one meant when none is named.
+// Until 0.5.1 neither held and the raise was reported as done.
+func TestRaiseWithinApp(t *testing.T) {
+	_, pid, _ := launchDrop(t, originX, originY)
+	app := strconv.Itoa(pid)
+	_ = syscall.Kill(pid, syscall.SIGUSR1) // a second window, before every other on the screen
+	wins := func() []platform.Window {
+		all, _ := platform.Windows(pid)
+		all = slices.DeleteFunc(all, func(w platform.Window) bool { return !w.Onscreen || w.Title == "" })
+		slices.SortFunc(all, func(a, b platform.Window) int { return a.Order - b.Order })
+		return all
+	}
+	eventually(t, "the second window in front", func() bool { w := wins(); return len(w) == 2 && w[0].Title == "Second drop" })
+	since := time.Now()
+	for _, title := range []string{"EvalDrop", "Second drop", "EvalDrop"} {
+		call(t, "manage_window", map[string]any{"app": app, "window": title, "action": "raise", "screenshot": false})
+		if w := wins(); w[0].Title != title {
+			t.Fatalf("raised %q, but %q is in front", title, w[0].Title)
+		}
+		if out := call(t, "get_app_state", map[string]any{"app": app, "screenshot": false}); !strings.Contains(out, fmt.Sprintf("Window %d:", wins()[0].ID)) {
+			t.Fatalf("raised %q, but with no window named another was meant:\n%s", title, out)
+		}
+	}
+	assertUndisturbed(t, since, []int{pid}, nil)
 }

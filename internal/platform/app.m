@@ -101,9 +101,11 @@ static NSArray<NSDictionary *> *ucu_window_dicts(int pid) {
     CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionAll, kCGNullWindowID);
     if (!list) return out;
     NSArray *windows = CFBridgingRelease(list);
-    int order = 0;
+    NSMutableDictionary<NSNumber *, NSNumber *> *orders = [NSMutableDictionary dictionary];
+    for (NSNumber *wid in ucu_windows_front_to_back()) orders[wid] = @(orders.count + 1);
+    int last = (int)orders.count; // after those shown on a desktop: minimized and hidden ones
     for (NSDictionary *w in windows) {
-        order++;
+        last++;
         if (pid && [w[(id)kCGWindowOwnerPID] intValue] != pid) continue;
         // Normal windows, and modal panels: an open panel an app runs on its own sits at the
         // modal panel level while the app is active (System Settings' "+" in Privacy).
@@ -121,7 +123,7 @@ static NSArray<NSDictionary *> *ucu_window_dicts(int pid) {
             @"w": @(r.size.width), @"h": @(r.size.height),
             @"onscreen": @([w[(id)kCGWindowIsOnscreen] boolValue]),
             @"alpha": w[(id)kCGWindowAlpha] ?: @1,
-            @"order": @(order),
+            @"order": orders[w[(id)kCGWindowNumber]] ?: @(last),
         }];
     }
     return out;

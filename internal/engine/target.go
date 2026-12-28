@@ -401,10 +401,8 @@ func windowIn(app platform.App, spec string, list func(pid int) ([]platform.Wind
 	return offscreenWindow(app, offscreen)
 }
 
-// offscreenWindow picks among an app's windows when none is on this desktop. Their order
-// in the list is the one they had when last shown, so a panel opened on another desktop
-// over its window (System Settings' open panel, measured) can be listed behind it: the
-// window the app has focus in comes first, else the frontmost with a title.
+// offscreenWindow picks among an app's windows when none is on this desktop: the one the
+// app has focus in, such as a panel over its window, else the frontmost with a title.
 func offscreenWindow(app platform.App, wins []platform.Window) (platform.Window, error) {
 	var titled []platform.Window
 	for _, w := range wins {

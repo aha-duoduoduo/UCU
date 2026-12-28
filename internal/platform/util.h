@@ -176,4 +176,5 @@ static inline double ucu_primary_height(void) {
 
 int ucu_candidates_near(CGRect caret); // keymap.m
 NSDictionary *ucu_window_info(uint32_t wid); // app.m
+NSArray<NSNumber *> *ucu_windows_front_to_back(void); // order.m: those on every desktop
 #endif

@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -535,11 +536,19 @@ func (t Target) AXSpliceValue(id int, text string) error {
 }
 
 // AXWindow minimizes, restores, moves, resizes or raises a window without activating
-// its app. x,y and w,h are global points.
+// its app. x,y and w,h are global points. Raised, the window is before the app's others, or
+// the error says why not.
 func AXWindow(pid int, wid uint32, action string, x, y, w, h float64) error {
 	if Quiet(pid) {
 		return ErrQuiet
 	}
+	if action == "raise" {
+		return raiseWindow(pid, wid)
+	}
+	return axWindow(pid, wid, action, x, y, w, h)
+}
+
+func axWindow(pid int, wid uint32, action string, x, y, w, h float64) error {
 	c, free := cstr(action)
 	defer free()
 	var cerr *C.char
@@ -547,6 +556,53 @@ func AXWindow(pid int, wid uint32, action string, x, y, w, h float64) error {
 		return takeError(cerr, "window action failed")
 	}
 	return nil
+}
+
+// raiseWindow puts a window before the app's others. A raised window of an app in the
+// background goes right behind the front app's window, and the app's windows before that one
+// stay before it (macOS 27.3.1, 2026-12-28). Raised too, they come down there, and the one
+// meant, raised last, ends up before them.
+func raiseWindow(pid int, wid uint32) error {
+	raise := func(id uint32) error { return axWindow(pid, id, "raise", 0, 0, 0, 0) }
+	if err := raise(wid); err != nil {
+		return err
+	}
+	before, shown := windowsBefore(pid, wid)
+	if len(before) > 0 {
+		for _, id := range slices.Backward(before) { // the backmost first: they keep their order
+			_ = raise(id)
+		}
+		if err := raise(wid); err != nil {
+			return err
+		}
+		before, shown = windowsBefore(pid, wid)
+	}
+	if !shown {
+		return fmt.Errorf("window %d was not raised: it is minimized or its app is hidden; unminimize it first", wid)
+	}
+	if len(before) > 0 {
+		return fmt.Errorf("window %d was raised, but the app keeps window %d in front of it (a dialog or panel to deal with first, or the app does not allow it)", wid, before[0])
+	}
+	return nil
+}
+
+// windowsBefore are the app's windows before this one, front to back, once they are none or
+// have had time to change; shown: this one is on a desktop. Only those accessibility lists
+// count, not the pictures some apps lay over their windows.
+func windowsBefore(pid int, wid uint32) (before []uint32, shown bool) {
+	for deadline := time.Now().Add(500 * time.Millisecond); ; time.Sleep(50 * time.Millisecond) {
+		var ids [64]C.uint32_t
+		n := int(C.ucu_windows_before(C.int(pid), C.uint32_t(wid), &ids[0], C.int(len(ids))))
+		before, shown = nil, n >= 0
+		for _, id := range ids[:max(n, 0)] {
+			if AXWindowPresent(pid, uint32(id)) {
+				before = append(before, uint32(id))
+			}
+		}
+		if shown && len(before) == 0 || time.Now().After(deadline) {
+			return before, shown
+		}
+	}
 }
 
 // AXWindowMinimized reports whether a window is minimized.

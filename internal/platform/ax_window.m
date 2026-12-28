@@ -470,7 +470,10 @@ int ucu_ax_window(int pid, uint32_t wid, const char *action, double x, double y,
     AXUIElementRef win = ucu_window_element(app, wid);
     CFRelease(app);
     if (!win) {
-        ucu_set_err(err, @"the app exposes no accessibility element for this window (it may be closing)");
+        NSDictionary *info = ucu_window_info(wid);
+        ucu_set_err(err, info && ![info[(id)kCGWindowIsOnscreen] boolValue]
+            ? @"nothing was done: the window is on a desktop that is not showing, and macOS gives no access to it there; work in another window, or ask the user to show it"
+            : @"the app exposes no accessibility element for this window (it may be closing)");
         return 0;
     }
     NSString *a = [NSString stringWithUTF8String:action];

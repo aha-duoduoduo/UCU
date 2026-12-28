@@ -111,6 +111,7 @@ char *ucu_app_onscreen_windows_json(int pid);
 int ucu_ascii_keycode(uint16_t ch);
 uint32_t ucu_ax_keys_to(int pid, uint32_t wid, int change); // the other window that takes the keys, or 0
 int ucu_ax_window(int pid, uint32_t wid, const char *action, double x, double y, double w, double h, char **err);
+int ucu_windows_before(int pid, uint32_t wid, uint32_t *before, int max);
 int ucu_ax_window_minimized(int pid, uint32_t wid);
 
 // ax_menu.m: menu bar commands. ucu_ax_menu returns -1 for an item that is disabled.
