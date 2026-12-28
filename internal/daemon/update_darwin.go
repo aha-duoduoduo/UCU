@@ -9,8 +9,6 @@ import (
 	"log"
 	"net"
 	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -46,7 +44,7 @@ func (d *daemon) runInstall(bundle, _ string, ifIdle bool) bool {
 		return false
 	}
 	log.Printf("update: %s took over, exiting", v)
-	d.stop()
+	d.leave()
 	return true
 }
 
@@ -54,6 +52,7 @@ func (d *daemon) runInstall(bundle, _ string, ifIdle bool) bool {
 // up the lock, starts the new daemon and waits for it to answer as version v. If it does
 // not, the new process is ended and this daemon takes the lock and socket back.
 func (d *daemon) handOver(v string) error {
+	d.offerCover() // it went up after the update began
 	_ = d.ln.Close()
 	unlock(d.lock)
 	err := spawn(d.resident.Load())
@@ -68,6 +67,7 @@ func (d *daemon) handOver(v string) error {
 			_ = p.Kill() // the process the new daemon wrote in the lock
 		}
 	}
+	_ = os.Remove(handoverPath())
 	if !d.takeLock() {
 		return fmt.Errorf("%w; and the lock could not be taken back", err)
 	}
@@ -95,14 +95,4 @@ func waitFor(v string) error {
 		conn.Close()
 	}
 	return errors.New("the new version did not answer")
-}
-
-// lockHolder is the process that wrote itself into the lock file.
-func lockHolder() int {
-	b, err := os.ReadFile(filepath.Join(Dir(), lockName))
-	if err != nil {
-		return 0
-	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
-	return pid
 }

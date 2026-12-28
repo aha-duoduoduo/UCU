@@ -45,6 +45,8 @@ func (d *daemon) serve(conn net.Conn) {
 			log.Printf("connection: %v\n%s", p, debug.Stack())
 		}
 	}()
+	d.connections.Store(conn, true)
+	defer d.connections.Delete(conn)
 	defer conn.Close()
 	c := &connection{d: d, conn: conn, dec: json.NewDecoder(conn), enc: json.NewEncoder(conn), held: map[string]bool{},
 		calls: map[uint64]context.CancelFunc{}}
@@ -73,7 +75,7 @@ func (d *daemon) serve(conn net.Conn) {
 			return
 		case "shutdown":
 			_ = c.write(Response{Version: version.Identity(), Seq: req.Seq})
-			d.stop()
+			d.leave()
 			return
 		default:
 			if c.write(d.answer(req, conn)) != nil {

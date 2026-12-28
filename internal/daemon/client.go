@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -282,6 +283,16 @@ func locked() bool {
 	}
 	unlock(f)
 	return false
+}
+
+// lockHolder is the process that wrote itself into the lock file.
+func lockHolder() int {
+	b, err := os.ReadFile(filepath.Join(Dir(), lockName))
+	if err != nil {
+		return 0
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return pid
 }
 
 // Answers reports whether a daemon is at the socket.

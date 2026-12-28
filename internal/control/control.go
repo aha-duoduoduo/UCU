@@ -73,7 +73,8 @@ type Controller struct {
 	cfgStamp    stamp // the file cfg was read from
 	cfgRead     bool
 	paused      bool
-	coverUp     bool                 // the cover is up (cover.go)
+	coverUp     bool // the cover is up (cover.go)
+	coverEnds   chan coverEnd
 	session     map[string]bool      // session|id allowed for that session
 	declined    map[string]time.Time // session|id the user turned down
 	payments    map[string]grant     // session|page the user allowed
@@ -123,7 +124,7 @@ func New() *Controller {
 		session: map[string]bool{}, declined: map[string]time.Time{},
 		payments: map[string]grant{}, asking: map[string]*pending{}, waiting: map[string]*pending{},
 		once: map[string]grant{}, placeSeq: map[string]uint64{}, handed: map[string]handed{}, names: map[string]string{}, subs: map[*Subscription]struct{}{}, callers: map[string]int{},
-		dialogs: map[uint32]*sysSeen{}, autoDialogs: map[uint32]*sysAuto{}, hosted: map[uint32]*hostedRead{}, activity: map[string]activity{}, using: map[string]*using{},
+		dialogs: map[uint32]*sysSeen{}, autoDialogs: map[uint32]*sysAuto{}, hosted: map[uint32]*hostedRead{}, activity: map[string]activity{}, using: map[string]*using{}, coverEnds: make(chan coverEnd, 1),
 	}
 	c.reload()
 	return c

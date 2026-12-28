@@ -18,10 +18,11 @@ import (
 )
 
 // CoverShow puts black windows over every display, keeps the computer and its displays
-// awake and starts watching for input that is not UCU's own.
-func CoverShow() error {
+// awake and starts watching for input that is not UCU's own, with guarding
+// as after CoverGuard.
+func CoverShow(guarding bool) error {
 	var cerr *C.char
-	if C.ucu_cover_show(&cerr) == 0 {
+	if C.ucu_cover_show(cbool(guarding), &cerr) == 0 {
 		return takeError(cerr, "the screen could not be covered")
 	}
 	return nil
@@ -69,4 +70,20 @@ func CoverDraw(agents []CoverAgent, now time.Time) {
 	c, free := cstr(string(b))
 	defer free()
 	C.ucu_cover_draw(c)
+}
+
+// CoverAlone: the other process that covered the screen too has gone.
+func CoverAlone() {}
+
+// AwaitExit waits up to limit for a process, this one's child or not, and reports whether it
+// has gone.
+func AwaitExit(pid int, limit time.Duration) bool {
+	for end := time.Now().Add(limit); ; time.Sleep(20 * time.Millisecond) {
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			return true
+		}
+		if !time.Now().Before(end) {
+			return false
+		}
+	}
 }

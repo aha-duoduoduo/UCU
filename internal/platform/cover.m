@@ -165,10 +165,11 @@ static int (*ucu_cover_lock(void))(void) {
     return ucu_resolve("/System/Library/PrivateFrameworks/login.framework/login", "SACLockScreenImmediate");
 }
 
-int ucu_cover_show(char **err) {
+int ucu_cover_show(int guarding, char **err) {
     UCU_POOL;
     if (!ucu_cover_lock()) { ucu_set_err(err, @"this macOS has no lock UCU can call"); return 0; } // the cover would never end
-    gEscape = gGuarding = gBroken = 0;
+    gEscape = gBroken = 0;
+    gGuarding = guarding; // before the watch, which keeps input from any other
     gLastInput = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     if (!ucu_cover_watch()) { ucu_set_err(err, @"UCU may not watch the keyboard and mouse: it needs Accessibility"); return 0; }
     ucu_cover_awake(YES);

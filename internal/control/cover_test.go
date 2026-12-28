@@ -20,6 +20,7 @@ type fakeCover struct {
 	escape    bool
 	locked    bool
 	lockFails int
+	showFails error
 	broken    chan string
 }
 
@@ -40,7 +41,14 @@ func useFakeCover(t *testing.T) *fakeCover {
 	was := cover
 	t.Cleanup(func() { cover = was })
 	cover = coverParts{
-		show: func() error { f.note("show"); return nil }, guard: func() { f.note("guard") }, hide: func() { f.note("hide") },
+		show: func(guarding bool) error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.did = append(f.did, "show"); guarding {
+				f.did = append(f.did, "guard")
+			}
+			return f.showFails
+		}, guard: func() { f.note("guard") }, hide: func() { f.note("hide") },
 		draw:   func([]platform.CoverAgent, time.Time) {},
 		quiet:  func() (time.Duration, bool) { f.mu.Lock(); defer f.mu.Unlock(); return f.quiet, f.escape },
 		broken: f.broken,
@@ -133,6 +141,79 @@ func TestCoverCalledOff(t *testing.T) {
 		time.Sleep(time.Minute)
 		if got := f.steps(); got != "watch show hide done" || c.Covered() {
 			t.Errorf("%q, covered %v", got, c.Covered())
+		}
+	})
+}
+
+// A daemon replaced while the cover is up (2026-12-28: installing an update by hand locked the
+// screen, and the agents could not go on): the next one guards at once and shows the same
+// agents, and the one that leaves neither locks nor uncovers the screen.
+func TestCoverPassedOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := useFakeCover(t)
+		daemon := func() *Controller {
+			return &Controller{using: map[string]*using{}, coverEnds: make(chan coverEnd, 1)}
+		}
+		old := daemon()
+		_ = old.Cover()
+		time.Sleep(time.Minute)
+		old.CallBegins("s1", "claude-code")
+		agents, up := old.CoverState()
+		if !up || len(agents) != 1 {
+			t.Fatalf("handed over: %+v, up %v", agents, up)
+		}
+		f.quiet = 0 // no seconds to take the hands away this time
+		next := daemon()
+		if err := next.TakeCover(agents); err != nil {
+			t.Fatal(err)
+		}
+		if !old.YieldCover() {
+			t.Error("the old one did not give the cover up")
+		}
+		if got := f.steps(); got != "watch show guard watch show guard done" {
+			t.Errorf("%q", got)
+		}
+		if got := next.coverAgents(); !slices.Equal(got, agents) {
+			t.Errorf("the next one shows %+v", got)
+		}
+		f.broken <- "touched"
+		time.Sleep(time.Minute)
+		if got := f.steps(); !strings.HasSuffix(got, "done lock hide done") {
+			t.Errorf("after a touch: %q", got)
+		}
+	})
+}
+
+// A cover that cannot be taken over may be damaged by the attempt, so nothing waits for the
+// other daemon to notice.
+func TestCoverNotTakenLocks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := useFakeCover(t)
+		f.showFails = errors.New("no window")
+		c := &Controller{using: map[string]*using{}, coverEnds: make(chan coverEnd, 1)}
+		if err := c.TakeCover(nil); err == nil || c.Covered() {
+			t.Errorf("%v, covered %v", err, c.Covered())
+		}
+		if got := f.steps(); got != "watch show guard lock done" {
+			t.Errorf("%q", got)
+		}
+	})
+}
+
+// With nobody to pass the cover on to, the screen is locked before the daemon goes.
+func TestCoverWithoutSuccessorLocks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := useFakeCover(t)
+		c := &Controller{using: map[string]*using{}, coverEnds: make(chan coverEnd, 1)}
+		_ = c.Cover()
+		time.Sleep(time.Minute)
+		c.LockCover("no other UCU came")
+		time.Sleep(time.Minute)
+		if got := f.steps(); got != "watch show guard lock hide done" || c.Covered() {
+			t.Errorf("%q, covered %v", got, c.Covered())
+		}
+		if c.YieldCover() {
+			t.Error("gave up a cover that was gone")
 		}
 	})
 }

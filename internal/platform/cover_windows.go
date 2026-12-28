@@ -61,10 +61,12 @@ var coverState struct {
 }
 
 const (
-	wmCoverQuit = 0x0400 + 77
-	wmCoverDraw = 0x0400 + 78
+	wmCoverQuit  = 0x0400 + 77
+	wmCoverDraw  = 0x0400 + 78
+	wmCoverAlone = 0x0400 + 79
 
 	coverFrameTimer = 2
+	coverBlackTimer = 3
 )
 
 func tickCount() uint32 {
@@ -118,8 +120,9 @@ func coverBreak(why string) {
 }
 
 // CoverShow puts black windows over every display, keeps the computer and its displays
-// awake and starts watching for input that is not UCU's own.
-func CoverShow() error {
+// awake and starts watching for input that is not UCU's own, with guarding
+// as after CoverGuard.
+func CoverShow(guarding bool) error {
 	if !CanLock() {
 		return errors.New("the policy of this computer does not let it be locked") // the cover would never end
 	}
@@ -128,7 +131,7 @@ func CoverShow() error {
 		return err
 	}
 	coverState.escape.Store(false)
-	coverState.guarding.Store(false)
+	coverState.guarding.Store(guarding)
 	coverState.broken.Store(false)
 	coverState.last.Store(time.Now().UnixNano())
 	coverState.known.Store(tickCount())
@@ -199,7 +202,8 @@ func coverThread(screens []Screen, ready chan error) {
 		}
 		blackout(false) // last: the drawings show their own colors without it
 	}()
-	if !blackout(true) {
+	black := blackout(true)
+	if !black && !coverState.guarding.Load() { // a cover taken over gets it when the other process ends: see CoverAlone
 		ready <- errors.New("Windows did not turn the picture black")
 		return
 	}
@@ -214,6 +218,9 @@ func coverThread(screens []Screen, ready chan error) {
 	if timer, _, _ := procSetTimer.Call(uintptr(coverWindows[0]), 1, 100, 0); timer == 0 {
 		ready <- errors.New("Windows gave the cover no timer")
 		return
+	}
+	if !black {
+		procSetTimer.Call(uintptr(coverWindows[0]), coverBlackTimer, 10, 0)
 	}
 	procMagShowSystemCursor.Call(0)
 	for _, e := range []uintptr{eventForeground, eventShow} {
@@ -269,18 +276,39 @@ func coverWindow(h, msg, w, l uintptr) uintptr {
 	case wmDisplayChange:
 		coverBreak("the displays changed") // before the guard too: a new one has no cover
 	case wmTimer:
-		if w == coverFrameTimer {
+		switch w {
+		case coverFrameTimer:
 			coverFrame()
-		} else {
+		case coverBlackTimer:
+			coverBlacken(h)
+		default:
 			coverTick()
 		}
 		return 0
 	case wmCoverDraw:
 		coverRedraw()
 		return 0
+	case wmCoverAlone:
+		for end := time.Now().Add(time.Second); !coverBlacken(h); time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				coverBreak("Windows did not turn the picture black")
+				break
+			}
+		}
+		return 0
 	}
 	r, _, _ := procDefWindowProcW.Call(h, msg, w, l)
 	return r
+}
+
+// coverBlacken turns the picture black for a cover taken over, once Windows lets it.
+func coverBlacken(h uintptr) bool {
+	if !blackout(true) {
+		return false
+	}
+	procKillTimer.Call(h, coverBlackTimer)
+	procMagShowSystemCursor.Call(0)
+	return true
 }
 
 // coverTick looks, ten times a second, for what tells nobody.
@@ -474,4 +502,27 @@ func ShellProcess() (windows.Handle, error) {
 		return 0, err
 	}
 	return windows.OpenProcess(windows.PROCESS_CREATE_PROCESS|windows.PROCESS_DUP_HANDLE, false, pid)
+}
+
+// CoverAlone: the other process that covered the screen too has gone. While it had the
+// picture black Windows let no other process do so (Windows 11, 2026-12-28); now it has to,
+// or the screen is locked.
+func CoverAlone() {
+	if h := coverState.window.Load(); h != 0 {
+		if ok, _, _ := procPostMessageW.Call(h, wmCoverAlone, 0, 0); ok == 0 {
+			coverBreak("the cover could not be told to turn the picture black")
+		}
+	}
+}
+
+// AwaitExit waits up to limit for a process, this one's child or not, and reports whether it
+// has gone.
+func AwaitExit(pid int, limit time.Duration) bool {
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return !errors.Is(err, windows.ERROR_ACCESS_DENIED)
+	}
+	defer windows.CloseHandle(h)
+	r, _ := windows.WaitForSingleObject(h, uint32(limit.Milliseconds()))
+	return r == windows.WAIT_OBJECT_0
 }

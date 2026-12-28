@@ -31,7 +31,7 @@ int ucu_launched(int pid);
 int ucu_chromium(int pid);
 int ucu_screen_locked(void);
 int ucu_display_asleep(void);
-int ucu_cover_show(char **err);
+int ucu_cover_show(int guarding, char **err);
 void ucu_cover_guard(void);
 double ucu_cover_quiet(int *escape);
 void ucu_cover_hide(void);

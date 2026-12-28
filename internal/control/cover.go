@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ var coverLocking atomic.Bool
 // coverParts are what the cover is made of; tests replace the lock, which only the user
 // can undo.
 type coverParts struct {
-	show   func() error
+	show   func(guarding bool) error
 	draw   func([]platform.CoverAgent, time.Time)
 	guard  func()
 	quiet  func() (time.Duration, bool)
@@ -58,7 +59,79 @@ func (c *Controller) Covered() bool {
 
 // Cover puts the cover up, and returns when it is. It ends with the screen locked, or with
 // Escape in its first seconds.
-func (c *Controller) Cover() error {
+func (c *Controller) Cover() error { return c.raiseCover(false) }
+
+// TakeCover puts the cover up for another daemon that has it up and leaves, showing its
+// agents though their connections ended with it. It guards from the start, as the user has
+// left: input between the two would reach neither. When it cannot, it locks the screen, as
+// agents would go on here without the cover being known.
+func (c *Controller) TakeCover(agents []platform.CoverAgent) error {
+	c.noteCoverAgents(agents)
+	return c.raiseCover(true)
+}
+
+// CoverState reports whether the cover is up, and what another daemon needs to take it. The
+// agents stay on it though their connections end.
+func (c *Controller) CoverState() (agents []platform.CoverAgent, up bool) {
+	if !c.Covered() {
+		return nil, false
+	}
+	agents = c.coverAgents()
+	c.noteCoverAgents(agents)
+	return agents, true
+}
+
+// coverSession starts the names of the sessions noteCoverAgents makes up.
+const coverSession = "cover "
+
+func (c *Controller) noteCoverAgents(agents []platform.CoverAgent) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, a := range agents {
+		u := &using{agent: a.Name}
+		if a.Working {
+			u.last = time.Now()
+		}
+		c.using[coverSession+a.Name] = u
+	}
+}
+
+// coverEnd ends the cover: the screen is locked, or, with yield, another daemon covers it.
+type coverEnd struct {
+	why   string
+	yield chan struct{} // closed once the cover's watch knows
+}
+
+// LockCover locks the screen as a touch does.
+func (c *Controller) LockCover(why string) {
+	select {
+	case c.coverEnds <- coverEnd{why: why}:
+	default:
+	}
+}
+
+// YieldCover leaves the screen to another daemon that covers it now. This one's windows stay
+// until it exits, which has to follow. False when the screen is being locked instead.
+func (c *Controller) YieldCover() bool {
+	end := coverEnd{yield: make(chan struct{})}
+	select {
+	case c.coverEnds <- end:
+	default:
+		return false
+	}
+	for {
+		select {
+		case <-end.yield:
+			return true
+		case <-time.After(50 * time.Millisecond):
+			if !c.Covered() {
+				return false
+			}
+		}
+	}
+}
+
+func (c *Controller) raiseCover(guarding bool) error {
 	c.mu.Lock()
 	if c.coverUp {
 		c.mu.Unlock()
@@ -69,42 +142,57 @@ func (c *Controller) Cover() error {
 	uncovered := func() {
 		c.mu.Lock()
 		c.coverUp = false
+		maps.DeleteFunc(c.using, func(session string, _ *using) bool { return strings.HasPrefix(session, coverSession) })
 		c.mu.Unlock()
 	}
 	select { // left from the last time
 	case <-cover.broken:
 	default:
 	}
+	select {
+	case <-c.coverEnds:
+	default:
+	}
 	done, err := cover.watch()
+	failed := func() {
+		if guarding { // TakeCover
+			lockFor("the cover could not be taken over")
+		}
+	}
 	if err != nil {
+		failed()
 		uncovered()
 		return err
 	}
-	if err := cover.show(); err != nil {
+	if err := cover.show(guarding); err != nil {
+		failed()
 		done()
 		uncovered()
 		return err
 	}
 	go func() {
-		defer uncovered()
-		defer done()
 		over := make(chan struct{})
 		defer close(over)
 		go c.drawCover(over)
-		off, why := settled()
-		if off {
-			cover.hide()
+		off, end := false, coverEnd{}
+		if !guarding {
+			off, end.why = settled()
+			if !off && end.why == "" {
+				cover.guard()
+			}
+		}
+		if !off && end.why == "" {
+			end = c.waitTouch()
+		}
+		if end.yield != nil {
+			done()
+			close(end.yield)
 			return
 		}
-		if why == "" {
-			cover.guard()
-			why = waitTouch()
-		}
-		if why != "" {
-			log.Printf("cover: locking the screen: %s", why)
-			coverLocking.Store(true)
-			defer coverLocking.Store(false)
-			lockScreen()
+		defer uncovered()
+		defer done()
+		if end.why != "" {
+			lockFor(end.why)
 		}
 		cover.hide()
 	}()
@@ -213,21 +301,32 @@ func settled() (off bool, why string) {
 	}
 }
 
-// waitTouch waits for the user to come back, and says how; "" when the screen was locked
-// some other way.
-func waitTouch() string {
+// waitTouch waits for the user to come back, and says how; nothing when the screen was
+// locked some other way.
+func (c *Controller) waitTouch() coverEnd {
 	for tick := time.NewTicker(time.Second); ; {
 		select {
 		case why := <-cover.broken:
 			tick.Stop()
-			return why
+			return coverEnd{why: why}
+		case end := <-c.coverEnds:
+			tick.Stop()
+			return end
 		case <-tick.C:
 			if cover.locked() {
 				tick.Stop()
-				return ""
+				return coverEnd{}
 			}
 		}
 	}
+}
+
+// lockFor locks the screen, with agents stopped meanwhile.
+func lockFor(why string) {
+	log.Printf("cover: locking the screen: %s", why)
+	coverLocking.Store(true)
+	defer coverLocking.Store(false)
+	lockScreen()
 }
 
 // lockScreen returns once the screen is locked, however often it takes. The cover stays up

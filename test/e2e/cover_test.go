@@ -20,14 +20,18 @@ import (
 
 // TestCover covers every display for about half a minute with the lock only noted
 // (control/cover_rehearsal.go). What it guards: agents see and operate what is behind the
-// cover, eyes do not; any input that is not UCU's locks, and so does the daemon's end.
+// cover, eyes do not; any input that is not UCU's locks, and so does the daemon's end, unless another
+// build takes its place.
 func TestCover(t *testing.T) {
 	needsFocus(t)
 	bin, dir := filepath.Join(work, "ucu"), filepath.Join(work, "cover")
-	build := exec.Command("go", "build", "-tags", "e2e", "-o", bin, "./cmd/ucu")
-	build.Dir = root
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	next := bin + "-next" // the build that replaces it
+	for file, name := range map[string]string{bin: "first", next: "next"} {
+		build := exec.Command("go", "build", "-tags", "e2e", "-ldflags", "-X ucu/internal/version.Build="+name, "-o", file, "./cmd/ucu")
+		build.Dir = root
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
 	}
 	_ = os.MkdirAll(dir, 0o700)
 	_ = os.WriteFile(filepath.Join(dir, "config.json"), []byte(allowAll), 0o600)
@@ -36,7 +40,7 @@ func TestCover(t *testing.T) {
 	t.Setenv("UCU_HOME", dir)
 	t.Setenv("UCU_COVER_REHEARSAL", dir)
 	atEnd(t, func() {
-		_ = exec.Command(bin, "stop").Run()
+		_ = exec.Command(next, "stop").Run()
 		ucuBin = was
 	})
 	locks := func() int {
@@ -73,12 +77,44 @@ func TestCover(t *testing.T) {
 	time.Sleep(6 * time.Second) // the rehearsed lock ends
 
 	put()
-	daemon, _ := os.ReadFile(filepath.Join(dir, "ucu.lock"))
-	n, err := strconv.Atoi(strings.TrimSpace(string(daemon)))
-	if err != nil {
-		t.Fatal(err)
+	daemon := func() int {
+		b, _ := os.ReadFile(filepath.Join(dir, "ucu.lock"))
+		n, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
 	}
-	_ = syscall.Kill(n, syscall.SIGKILL)
+	before := daemon()
+	ucuBin = next
+	replaced := make(chan struct{})
+	go func() {
+		defer close(replaced)
+		getState(t, app) // a client of the new build
+	}()
+	for done := false; !done; {
+		select {
+		case <-replaced:
+			done = true
+		default:
+		}
+		if share := lit(t, 1); share > 0.03 {
+			t.Errorf("the screen shows while the daemon is replaced: %.1f%% of it is lit", share*100)
+		}
+	}
+	if daemon() == before {
+		t.Fatal("the daemon was not replaced")
+	}
+	eventually(t, "the old daemon ending", func() bool { return syscall.Kill(before, 0) != nil })
+	time.Sleep(6 * time.Second) // its watch would have locked by now
+	if n := locks(); n != 1 {
+		t.Fatalf("replacing the daemon locked the screen")
+	}
+	if share := lit(t, 1); share > 0.03 {
+		t.Errorf("the new daemon does not cover the screen: %.1f%% of it is lit", share*100)
+	}
+
+	_ = syscall.Kill(daemon(), syscall.SIGKILL)
 	eventually(t, "locking when the daemon ends", func() bool { return locks() == 2 })
 }
 

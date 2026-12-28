@@ -144,6 +144,8 @@ type daemon struct {
 	subscribers atomic.Int32
 	last        atomic.Int64 // when a client last did something (Unix nanoseconds)
 	stopping    sync.Once
+	leaving     sync.Once // cover.go
+	connections sync.Map  // the open ones, each a net.Conn
 	stopped     atomic.Bool
 }
 
@@ -213,7 +215,10 @@ func Serve(app bool) error {
 		log.Printf("browser extension: %v", err)
 	}
 	d.startUpdates() // before any request, as doctor tells what it found
-	go d.accept()
+	go func() {
+		d.takeCover() // before any call
+		d.accept()
+	}()
 	go d.watchExtensionView()
 	go func() { // the first text recognition of a new build takes about a minute
 		start := time.Now()
@@ -273,6 +278,14 @@ func (d *daemon) exitWhenIdle() {
 			return
 		}
 	}
+}
+
+// dropConnections ends every connection, and with it the calls it carries.
+func (d *daemon) dropConnections() {
+	d.connections.Range(func(conn, _ any) bool {
+		_ = conn.(net.Conn).Close()
+		return true
+	})
 }
 
 func (d *daemon) accept() {
