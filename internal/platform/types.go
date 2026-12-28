@@ -308,3 +308,11 @@ const (
 func HasPage(nodes []Node) bool {
 	return slices.ContainsFunc(nodes, func(n Node) bool { return n.Web && n.Role != "AXWebArea" })
 }
+
+// CoverAgent is an agent the cover shows: Name in lower case ("claude code", "codex",
+// "antigravity", "pi").
+type CoverAgent struct {
+	Name    string `json:"name"`
+	Working bool   `json:"working"`
+	Asking  bool   `json:"asking"` // it waits for the user
+}

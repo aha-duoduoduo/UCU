@@ -29,6 +29,7 @@ type uiState struct {
 	Confirm           bool
 	Approvals         []uiApproval
 	AllSites          bool `json:"all_sites"`
+	NoCover           bool `json:"no_cover"`
 	Activity          []uiActivity
 	Rules             []uiRule
 	Integrations      []uiIntegration
@@ -183,6 +184,9 @@ func StopApp() {
 	mygo.App.Quit()
 }
 
+// trayInTests is set in builds for tests only (cover_rehearsal_windows.go).
+var trayInTests bool
+
 func uiReady() {
 	gui.state = ui.NewSignalFunc(uiState{}, nil)
 	gui.mu.Lock()
@@ -190,7 +194,7 @@ func uiReady() {
 	open := gui.window
 	gui.mu.Unlock()
 	// A daemon of its own (tests) stays out of the user's tray.
-	if os.Getenv("UCU_HOME") == "" {
+	if os.Getenv("UCU_HOME") == "" || trayInTests {
 		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "ucu", Icon: trayIconPNG(false, false), IconIsTemplate: true, ToolTip: "UCU"})
 		if err != nil {
 			log.Printf("tray icon: %v", err)
@@ -323,7 +327,10 @@ var (
 	popWho      = s.Of(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Opacity(0.75), s.NoShrink(true))
 	popItem     = s.Of(popLine(24), s.Justify(s.Start), s.Radius(7), s.Hover(s.Background(s.Palette.Accent)))
 	popItemText = s.Of(popText, s.GroupHover(s.TextColor(s.Palette.AccentText)))
-	popGapAfter = s.MarginBottom(popGap)
+
+	popItemOff     = s.Of(popLine(24), s.Justify(s.Start))
+	popItemOffText = s.Of(popText, s.TextColor(s.Palette.TextMuted), s.Opacity(0.6))
+	popGapAfter    = s.MarginBottom(popGap)
 )
 
 func popLine(height float32) s.Attr {
@@ -409,15 +416,22 @@ func panelView() {
 				}
 			}
 		})
-		popItemRow(tr("Open UCU…"), func() { closePanel(); showWindow() })
-		popItemRow(tr("Quit"), func() { closePanel(); uiSend("quit", "") })
+		ui.Dynamic(func() {
+			popItemRow(tr("Cover Mode"), !gui.state.Get().NoCover, func() { closePanel(); uiSend("cover", "") })
+		})
+		popItemRow(tr("Open UCU…"), true, func() { closePanel(); showWindow() })
+		popItemRow(tr("Quit"), true, func() { closePanel(); uiSend("quit", "") })
 	})
 }
 
 // popItemRow is a row that acts, highlighting under the pointer as a menu item does.
-func popItemRow(title string, action func()) {
-	ui.ButtonBase().Group().Label(title).Style(popItem).OnClick(action).Children(func() {
-		ui.Text(title).Style(popItemText)
+func popItemRow(title string, enabled bool, action func()) {
+	row, text := popItem, popItemText
+	if !enabled {
+		row, text = popItemOff, popItemOffText
+	}
+	ui.ButtonBase().Group().Label(title).Style(row).Disabled(!enabled).OnClick(action).Children(func() {
+		ui.Text(title).Style(text)
 	})
 }
 

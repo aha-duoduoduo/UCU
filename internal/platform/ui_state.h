@@ -7,6 +7,7 @@
 
 // Choices sent back to Go, with ucu_status_send. The argument, if any, follows each.
 static NSString *const UCUActionPause = @"pause";
+static NSString *const UCUActionCover = @"cover";                // black screens while the user is away
 static NSString *const UCUActionResume = @"resume";
 static NSString *const UCUActionQuit = @"quit";
 static NSString *const UCUActionOpened = @"opened";             // the user reopened the app
@@ -56,6 +57,7 @@ static NSString *const UCUActionUpdateNow = @"update_now";      // install the d
 @interface UCUState : NSObject
 @property(nonatomic, readonly) BOOL paused, confirm, needsInputMonitoring;
 @property(nonatomic, readonly) BOOL allSites; // every site allowed without asking
+@property(nonatomic, readonly) BOOL noCover;  // this Mac cannot be locked
 @property(nonatomic, readonly) NSString *shortcut, *version;
 @property(nonatomic, readonly) BOOL extensionOutdated;
 @property(nonatomic, readonly) NSString *extensionState, *extensionButton, *extensionAction;

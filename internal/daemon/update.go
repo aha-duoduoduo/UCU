@@ -61,7 +61,7 @@ func (d *daemon) startUpdates() {
 // updateWhenIdle installs a downloaded update when supported by the platform, no call runs,
 // nothing waits for the user and no tool call has ended within updateIdle.
 func (d *daemon) updateWhenIdle() bool {
-	if d.updater == nil || !d.updater.AutoInstall() || d.updater.Ready() == "" || d.updater.Manual() != "" || d.calls.Load() > 0 || d.ctl.Busy() || (d.eng != nil && d.eng.Recording()) ||
+	if d.updater == nil || !d.updater.AutoInstall() || d.updater.Ready() == "" || d.updater.Manual() != "" || d.calls.Load() > 0 || d.ctl.Busy() || d.ctl.Covered() || (d.eng != nil && d.eng.Recording()) ||
 		time.Since(time.Unix(0, d.lastCall.Load())) < updateIdle {
 		return false
 	}

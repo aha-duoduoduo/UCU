@@ -23,6 +23,7 @@ type status struct {
 	Confirm              bool                   `json:"confirm"`
 	Approvals            []approval             `json:"approvals"`
 	AllSites             bool                   `json:"all_sites"` // every site allowed without asking
+	NoCover              bool                   `json:"no_cover"`  // this computer cannot be locked
 	Activity             []activity             `json:"activity"`
 	Rules                []ruleRow              `json:"rules"`
 	NeedsInputMonitoring bool                   `json:"needs_input_monitoring"`
@@ -89,7 +90,7 @@ func (c *Controller) push() {
 	})
 	platform.StatusUpdate(status{
 		Paused: paused, Shortcut: cfg.PauseShortcut, Shortcuts: shortcuts, Confirm: cfg.confirmRisky(),
-		Approvals: approvals, AllSites: slices.Contains(cfg.Allow, AllSites), Activity: activities, Rules: rules,
+		Approvals: approvals, AllSites: slices.Contains(cfg.Allow, AllSites), NoCover: !platform.CanLock(), Activity: activities, Rules: rules,
 		NeedsInputMonitoring: !platform.InputMonitoringGranted(), Integrations: agents.List(), Version: version.Version,
 		Update: update, ManualUpdate: manual, UpdateState: updateState, UpdateError: updateError, ExtensionOutdated: stale, Extension: extension,
 	})
@@ -120,6 +121,13 @@ func (c *Controller) statusAction(action, arg string) {
 	switch action {
 	case "pause", "resume":
 		c.SetPaused(action == "pause")
+		return
+	case "cover":
+		go func() {
+			if err := c.Cover(); err != nil {
+				log.Printf("cover: %v", err)
+			}
+		}()
 		return
 	case "quit":
 		if c.hooks.Quit != nil {

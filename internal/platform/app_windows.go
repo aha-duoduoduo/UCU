@@ -433,10 +433,7 @@ func FrontWindow() (pid int, title string) {
 
 // UserIdleSeconds is the time since the last keyboard or mouse input.
 func UserIdleSeconds() float64 {
-	info := struct{ size, time uint32 }{size: 8}
-	procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&info)))
-	now, _, _ := procGetTickCount.Call()
-	return float64(uint32(now)-info.time) / 1000
+	return float64(tickCount()-lastInput()) / 1000
 }
 
 // Chromium reports whether a running app is built on Chromium or Electron.

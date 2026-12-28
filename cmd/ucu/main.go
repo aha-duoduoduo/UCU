@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"ucu/internal/browser"
+	"ucu/internal/control"
 	"ucu/internal/daemon"
 	"ucu/internal/engine"
 	"ucu/internal/journal"
@@ -90,6 +91,9 @@ func main() {
 		}
 	case script.WorkerCommand: // started by the daemon for an agent's program
 		exitOn(script.Work(os.Stdin, os.Stdout))
+	case control.CoverWatchCommand: // started by the daemon while it covers the screen
+		leaveProgramFolder()
+		control.CoverWatch(os.Stdin)
 	case "call":
 		os.Exit(call(args))
 	case "script":

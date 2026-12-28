@@ -46,3 +46,14 @@ func init() {
 		}
 	}()
 }
+
+// CoverBroken receives why the cover ended the user's absence, at most once for each
+// cover: input that is not UCU's own after CoverGuard, or a change of displays at any time.
+var CoverBroken = make(chan string, 1)
+
+func coverBroke(why string) {
+	select {
+	case CoverBroken <- why:
+	default:
+	}
+}

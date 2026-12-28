@@ -46,3 +46,6 @@ func ucuHotkeyFired() {
 		uiEvents <- f
 	}
 }
+
+//export ucuCoverBroken
+func ucuCoverBroken(why *C.char) { coverBroke(C.GoString(why)) }

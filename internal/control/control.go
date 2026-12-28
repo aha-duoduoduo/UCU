@@ -73,6 +73,7 @@ type Controller struct {
 	cfgStamp    stamp // the file cfg was read from
 	cfgRead     bool
 	paused      bool
+	coverUp     bool                 // the cover is up (cover.go)
 	session     map[string]bool      // session|id allowed for that session
 	declined    map[string]time.Time // session|id the user turned down
 	payments    map[string]grant     // session|page the user allowed
@@ -93,6 +94,7 @@ type Controller struct {
 	banners     bannerQueue            // has its own lock
 
 	activity          map[string]activity // session -> what it last did
+	using             map[string]*using   // session -> the agent and its calls, for the cover
 	extensionOutdated bool
 	extensionView     platform.ExtensionView
 	manualUpdate      string
@@ -121,7 +123,7 @@ func New() *Controller {
 		session: map[string]bool{}, declined: map[string]time.Time{},
 		payments: map[string]grant{}, asking: map[string]*pending{}, waiting: map[string]*pending{},
 		once: map[string]grant{}, placeSeq: map[string]uint64{}, handed: map[string]handed{}, names: map[string]string{}, subs: map[*Subscription]struct{}{}, callers: map[string]int{},
-		dialogs: map[uint32]*sysSeen{}, autoDialogs: map[uint32]*sysAuto{}, hosted: map[uint32]*hostedRead{}, activity: map[string]activity{},
+		dialogs: map[uint32]*sysSeen{}, autoDialogs: map[uint32]*sysAuto{}, hosted: map[uint32]*hostedRead{}, activity: map[string]activity{}, using: map[string]*using{},
 	}
 	c.reload()
 	return c
@@ -137,6 +139,9 @@ func (c *Controller) Start(h Hooks) {
 	platform.OnPauseShortcut(func() { c.SetPaused(true) })
 	c.installShortcut()
 	c.push()
+	if rehearse != nil {
+		go rehearse(c)
+	}
 }
 
 // installShortcut watches for the pause shortcut once Input Monitoring is granted. It
@@ -169,7 +174,7 @@ func (c *Controller) Ready() error {
 
 // DesktopReady reports whether local input is available independent of the agent pause switch.
 func DesktopReady() error {
-	if platform.ScreenLocked() {
+	if platform.ScreenLocked() || coverLocking.Load() {
 		return errors.New(platform.LockedOut())
 	}
 	if platform.DisplayAsleep() {
@@ -428,6 +433,7 @@ func (c *Controller) EndSession(session string) {
 			c.banners.dismiss(r.token)
 		}
 	}
+	delete(c.using, session)
 	delete(c.callers, session)
 	delete(c.activity, session)
 }
@@ -591,11 +597,12 @@ func (c *Controller) ConfirmRisky(ctx context.Context, session, client, title, w
 	}
 	places := slices.Clone(scope.Places)
 	var startSeq map[string]uint64
+	covered := c.Covered()
 	if r == nil {
 		// Away takes no input for a while, and a subscriber for this agent: the first is cheap
 		// to know, the second needs the process chain.
 		from := &caller{}
-		idle := userIdle() > awayAfter.Seconds()
+		idle := userIdle() > awayAfter.Seconds() || covered // nobody sees a countdown behind the cover
 		if idle {
 			from = c.callerOf(session)
 		}
@@ -690,6 +697,9 @@ func (c *Controller) ConfirmRisky(ctx context.Context, session, client, title, w
 		c.mu.Unlock()
 		if changed {
 			return errChanged(what)
+		}
+		if !covered && c.Covered() { // the user left during the countdown
+			return c.ConfirmRisky(ctx, session, client, title, what, appPath, scope, aside)
 		}
 		return nil
 	}

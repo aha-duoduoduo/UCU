@@ -81,7 +81,7 @@ The Mac version updates itself; the Windows version tells you when there is a ne
 
 - **Your approval first.** Agents need it to see or operate any app or website, and you can withdraw it at any time.
 - **Your passwords stay yours.** You complete sign-ins and two-factor codes yourself. A Mac system password is saved, in your keychain, only if you choose Always Allow.
-- **Stops when locked.** Nothing is done while the screen is locked or the display sleeps.
+- **Stops when locked.** Nothing is done while the screen is locked or the display sleeps. Stepping away for a while? Use cover mode.
 - **Data stays on your computer.** No account, no server, no telemetry. The log does not keep typed text.
 
 ## Documentation

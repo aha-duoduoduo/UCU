@@ -62,8 +62,13 @@ static UCUPopover *ucu_popover(void) {
     self.needsDisplay = YES;
     for (NSTextField *t in self.tinted) t.textColor = hot ? NSColor.whiteColor : NSColor.labelColor;
 }
-- (void)mouseEntered:(NSEvent *)e { self.hot = YES; }
-- (void)mouseExited:(NSEvent *)e { self.hot = NO; }
+- (void)disable {
+    self.action = nil;
+    for (NSTextField *t in self.tinted) t.textColor = NSColor.disabledControlTextColor;
+    [self setAccessibilityEnabled:NO];
+}
+- (void)mouseEntered:(NSEvent *)e { self.hot = self.action != nil; }
+- (void)mouseExited:(NSEvent *)e { if (self.action) self.hot = NO; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (void)mouseDown:(NSEvent *)e {}
 - (void)mouseUp:(NSEvent *)e {
@@ -164,7 +169,9 @@ static UCUMenuRow *ucu_pop_item(NSString *title, void (^action)(void)) {
         [groups addObject:@[row]];
     }
 
-    [groups addObject:@[ucu_pop_item(NSLocalizedString(@"Open UCU…", nil), ^{ [weakSelf openWindow]; }), ucu_pop_item(NSLocalizedString(@"Quit", nil), ^{ [weakSelf quit]; })]];
+    UCUMenuRow *cover = ucu_pop_item(NSLocalizedString(@"Cover Mode", nil), ^{ [weakSelf cover]; });
+    if (state.noCover) [cover disable];
+    [groups addObject:@[cover, ucu_pop_item(NSLocalizedString(@"Open UCU…", nil), ^{ [weakSelf openWindow]; }), ucu_pop_item(NSLocalizedString(@"Quit", nil), ^{ [weakSelf quit]; })]];
 
     NSMutableArray *views = [NSMutableArray array];
     for (NSArray *g in groups) [views addObjectsFromArray:g];
@@ -242,6 +249,10 @@ static UCUMenuRow *ucu_pop_item(NSString *title, void (^action)(void)) {
 - (void)updateNow:(id)sender {
     [self close];
     ucu_status_send(UCUActionUpdateNow, @"");
+}
+- (void)cover {
+    [self close];
+    ucu_status_send(UCUActionCover, @"");
 }
 - (void)openWindow {
     [self close];

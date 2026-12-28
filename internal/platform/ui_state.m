@@ -52,7 +52,7 @@ static NSArray *ucu_items(id list, id (^make)(NSDictionary *d)) {
 
 @interface UCUState ()
 @property(nonatomic) NSDictionary *json; // as it came, for drawnAt:
-@property(nonatomic, readwrite) BOOL paused, confirm, needsInputMonitoring, allSites;
+@property(nonatomic, readwrite) BOOL paused, confirm, needsInputMonitoring, allSites, noCover;
 @property(nonatomic, readwrite) BOOL extensionOutdated;
 @property(nonatomic, readwrite) NSString *extensionState, *extensionButton, *extensionAction;
 @property(nonatomic, readwrite, copy) NSString *manualUpdate;
@@ -68,6 +68,7 @@ static NSArray *ucu_items(id list, id (^make)(NSDictionary *d)) {
     s.json = j;
     s.paused = ucu_bool(j, @"paused");
     s.confirm = ucu_bool(j, @"confirm");
+    s.noCover = ucu_bool(j, @"no_cover");
     s.needsInputMonitoring = ucu_bool(j, @"needs_input_monitoring");
     s.allSites = ucu_bool(j, @"all_sites");
     s.shortcut = ucu_str(j, @"shortcut");

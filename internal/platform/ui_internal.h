@@ -17,6 +17,11 @@ void ucu_main_window_show_now(BOOL autoRequest);      // window.m: on the main t
 void ucu_popover_toggle(NSStatusBarButton *button);   // popover.m: the menu bar item's panel
 void ucu_popover_refresh(void);
 NSImage *ucu_harness_icon(NSString *harness, CGFloat size); // harness_icon.m: "claude", "codex", "antigravity", "pi"; a template image
+CGPathRef ucu_harness_path(NSString *harness); // its outline, y down, kept by the callee; NULL for Pi. Also "codex cursor"
+enum { kUCUPiDots = 10 };
+NSView *ucu_cover_view(NSSize size); // cover_art.m: what the cover shows
+void ucu_cover_view_show(NSView *view, NSDictionary *picture, CGFloat scale); // as cover_layout.go lays it out
+CGPathRef ucu_pi_dot(CGRect rect, int i); // the caller releases it
 
 // permissions.m: what the window lists, each a dictionary with key, title, detail, symbol
 // and the System Settings pane.

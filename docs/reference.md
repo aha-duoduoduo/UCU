@@ -165,6 +165,13 @@ On Windows, window positions and sizes are in physical screen pixels, and common
 
 **System prompts on the Mac.** With an app connected that receives them, UCU sends it the prompt's screenshot and the program that asked; you choose a button or type the password there, and UCU does the same on the Mac and tells you whether macOS accepted it. With no app connected, the prompts simply stay on the Mac. If the same program keeps asking for a password, you can choose **Always Allow** for it: UCU then fills that prompt with the password stored in your keychain, and tells the connected app each time. These rules are listed in the UCU window, where you can remove them at any time. Without Always Allow, UCU keeps no passwords. The interface is described in [requests.md](requests.md) (in Chinese).
 
+## Cover mode
+
+Choose **Cover Mode** in the menu bar panel (tray panel on Windows). Every display turns black, showing only the time and the agents that have used UCU, and the agents go on working. The guard starts once you have left the keyboard and mouse alone for 3 seconds; press Esc before that to cancel. From then on, touching either, or plugging in or unplugging a display, locks the computer at once and stops the agents, and it takes your password to come back. The computer neither sleeps nor starts its screen saver meanwhile, and your system settings are not changed. Only you can turn the cover on; agents cannot.
+
+- Keyboard and mouse input from other programs, such as remote desktops and key macros, locks it too.
+- On Windows, while a program running as administrator is in front, the first key goes to that program before the computer locks.
+
 ## Settings
 
 Settings are in `config.json` in the data folder; changes from the menu bar are written back to it:

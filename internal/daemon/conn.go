@@ -100,6 +100,7 @@ func (c *connection) call(req Request) {
 	}
 	c.d.ctl.NoteCaller(req.Session, peerPID(c.conn))
 	c.d.calls.Add(1)
+	c.d.ctl.CallBegins(req.Session, req.Client)
 	ctx, stop := context.WithCancel(c.ctx)
 	c.mu.Lock()
 	c.calls[req.Seq] = stop
@@ -111,6 +112,7 @@ func (c *connection) call(req Request) {
 		c.mu.Unlock()
 		stop()
 		c.d.calls.Add(-1)
+		c.d.ctl.CallEnds(req.Session)
 		c.d.lastCall.Store(time.Now().UnixNano())
 		c.d.touch()
 		_ = c.write(Response{Version: version.Identity(), Seq: req.Seq, Result: &r}) // fails only when the client is gone

@@ -63,6 +63,7 @@
 | 改点击、输入、截图、前台处理、光标、网页、小程序等做法 | [docs/design.md](docs/design.md)：每项做法的来由，删改之前先查 |
 | 改某个应用的使用说明 | [docs/apps.md](docs/apps.md) |
 | 改授权、确认、系统弹窗怎样告诉接入的程序 | [docs/requests.md](docs/requests.md) |
+| 改遮挡模式（离开时用黑幕挡住屏幕、碰一下就锁屏、不睡眠） | [docs/cover.md](docs/cover.md) |
 | 改界面文字或增加语言 | [docs/localization.md](docs/localization.md) |
 | 改命令、工具、设置 | [docs/reference.md](docs/reference.md)（用法和限制）和 [docs/how-it-works.md](docs/how-it-works.md)（架构和做法），中英文两份一起改 |
 | 找代码在哪里 | [DETAILS.md](DETAILS.md) |

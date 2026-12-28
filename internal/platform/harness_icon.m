@@ -93,6 +93,18 @@ static NSString *const kAntigravity =
     @"492 18.445 36.0325 69.7783 16.7825 88.445C9.78251 95.445 17.3658 97.195 22.0325 93.695C40.1159 81.445 38.9492 59"
     @".8617 55.8659 59.8617C72.7825 59.8617 71.6159 81.445 89.6992 93.695Z";
 
+CGPathRef ucu_harness_path(NSString *harness) {
+    static NSDictionary<NSString *, id> *paths;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        paths = @{@"claude": CFBridgingRelease(ucu_svg_path(kSpark)), @"codex": CFBridgingRelease(ucu_svg_path(kCodex)),
+                  @"antigravity": CFBridgingRelease(ucu_svg_path(kAntigravity)),
+                  // The mark is a cloud, the cursor line and the prompt, in this order.
+                  @"codex cursor": CFBridgingRelease(ucu_svg_path([@"M" stringByAppendingString:[kCodex componentsSeparatedByString:@"M"][2]]))};
+    });
+    return (__bridge CGPathRef)paths[harness];
+}
+
 // A path scaled to fit rect, centered, keeping its proportions; y runs down.
 static void ucu_fill_fit(CGContextRef ctx, CGPathRef path, CGRect rect) {
     CGRect box = CGPathGetBoundingBox(path);
@@ -106,13 +118,18 @@ static void ucu_fill_fit(CGContextRef ctx, CGPathRef path, CGRect rect) {
     CGContextRestoreGState(ctx);
 }
 
-// Pi's logo: four by four pixels, drawn as dots with a little room between them.
-static void ucu_pi_grid(CGContextRef ctx, CGRect rect) {
-    static const int cells[][2] = {{0, 0}, {1, 0}, {2, 0}, {0, 1}, {2, 1}, {0, 2}, {1, 2}, {3, 2}, {0, 3}, {3, 3}};
+// Pi's logo: four by four pixels, drawn as dots with a little room between them, in the order
+// a pen would write it.
+CGPathRef ucu_pi_dot(CGRect rect, int i) {
+    static const int cells[kUCUPiDots][2] = {{0, 0}, {1, 0}, {2, 0}, {2, 1}, {1, 2}, {0, 1}, {0, 2}, {0, 3}, {3, 2}, {3, 3}};
     CGFloat cell = MIN(rect.size.width, rect.size.height) / 4, side = cell * 0.82;
-    for (size_t i = 0; i < sizeof cells / sizeof cells[0]; i++) {
-        CGRect dot = CGRectMake(rect.origin.x + cells[i][0] * cell + (cell - side) / 2, rect.origin.y + cells[i][1] * cell + (cell - side) / 2, side, side);
-        CGPathRef p = CGPathCreateWithRoundedRect(dot, side * 0.22, side * 0.22, NULL);
+    CGRect dot = CGRectMake(rect.origin.x + cells[i][0] * cell + (cell - side) / 2, rect.origin.y + cells[i][1] * cell + (cell - side) / 2, side, side);
+    return CGPathCreateWithRoundedRect(dot, side * 0.22, side * 0.22, NULL);
+}
+
+static void ucu_pi_grid(CGContextRef ctx, CGRect rect) {
+    for (int i = 0; i < kUCUPiDots; i++) {
+        CGPathRef p = ucu_pi_dot(rect, i);
         CGContextAddPath(ctx, p);
         CGPathRelease(p);
     }
@@ -124,16 +141,10 @@ NSImage *ucu_harness_icon(NSString *harness, CGFloat size) {
     if (!cache) cache = [NSMutableDictionary dictionary];
     NSString *key = [NSString stringWithFormat:@"%@/%g", harness, size];
     if (cache[key]) return cache[key];
-    static CGPathRef spark, codex, antigravity;
-    if (!spark) spark = ucu_svg_path(kSpark);
-    if (!codex) codex = ucu_svg_path(kCodex);
-    if (!antigravity) antigravity = ucu_svg_path(kAntigravity);
     NSImage *image = [NSImage imageWithSize:NSMakeSize(size, size) flipped:YES drawingHandler:^BOOL(NSRect r) {
         CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
         CGContextSetFillColorWithColor(ctx, NSColor.blackColor.CGColor);
-        if ([harness isEqual:@"claude"]) ucu_fill_fit(ctx, spark, r);
-        else if ([harness isEqual:@"codex"]) ucu_fill_fit(ctx, codex, r);
-        else if ([harness isEqual:@"antigravity"]) ucu_fill_fit(ctx, antigravity, r);
+        if (ucu_harness_path(harness)) ucu_fill_fit(ctx, ucu_harness_path(harness), r);
         else if ([harness isEqual:@"pi"]) ucu_pi_grid(ctx, CGRectInset(r, r.size.width * 0.07, r.size.height * 0.07)); // square and solid, it reads larger
         else CGContextFillEllipseInRect(ctx, CGRectInset(r, r.size.width * 0.22, r.size.height * 0.22));
         return YES;

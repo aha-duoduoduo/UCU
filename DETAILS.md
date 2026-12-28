@@ -55,6 +55,7 @@ internal/
     control.go               应用授权（规则一改，按规则回答还在等的授权）、暂停、锁屏检查、危险操作倒计时、支付页面确认、交给用户
     status.go                菜单栏面板和窗口的状态与选项处理
     activity.go              每个会话最近在哪个应用做什么（“正在操作”）
+    cover.go                 遮挡模式的流程：黑幕、碰一下就锁屏、看守进程、黑幕上的智能体（见 docs/cover.md）；cover_rehearsal.go 只编进测试版
     risk.go                  危险操作的标签和支付页面地址的识别
     banners.go               横幅的排队：屏幕放得下才显示，其余的等前面的关掉；倒计时的排在前面；每个横幅的时间从显示时算起
     requests.go              等用户处理的事：Mac 面板和接入方共用的请求、订阅、回答；等它的调用都放弃了就撤回
@@ -199,6 +200,9 @@ internal/
     permissions.m            窗口列出的三项权限：是否已授权、首次弹系统框、之后打开系统设置
     permission_guide.m       首次缺权限时贴靠在“系统设置”下方的浮动液态玻璃引导小窗（30 Hz 跟随、1 Hz 自动步进）
     harness_icon.m           接入的智能体（Claude Code、Codex、Antigravity、Pi）的单色标志，按矢量路径绘制
+    cover_layout.go          黑幕上的版面和时间的点阵字，两个系统共用
+    cover.m / cover.go       离开时的黑幕、对真实输入的监听、保持唤醒、锁屏
+    cover_art.m              黑幕上时间和图标的绘制与动画
     popover.m                点菜单栏图标弹出的面板，写法同系统的 Wi‑Fi 菜单：UCU 加开关（关掉即暂停）、正在操作的应用、新版本和“立即更新”、打开 UCU、退出；设置都在窗口里
     uikit.h / uikit.m        原生界面的公共部分：系统按钮（第一下就能点）、玻璃材质、按中文词断行的文字、单色符号、应用图标、浮动面板、从上往下排的视图
     ui_state.h / ui_state.m  主程序推来的状态（控制层的状态结构）在原生侧唯一的读取处，和回传给主程序的动作名
@@ -251,6 +255,9 @@ internal/
     window_windows.go        窗口管理：最小化、移动、调整大小、关闭，都不激活
     keychain_windows.go      凭据管理器存取
     overlay_windows.go       光标：每个会话一个分层小窗口（鼠标穿透、不激活），排在目标窗口正上方；独立线程的帧循环（跟随系统合成的节奏，没有光标显示时停下）；会话颜色取自壁纸；UCU 自己复制屏幕时把光标排除在外
+    cover_windows.go         离开时的黑幕、对真实输入的监听、系统面板浮上来时把整个画面变黑、保持唤醒、锁屏
+    cover_draw_windows.go    黑幕上的时间和图标：小的分层窗口
+    cover_marks_windows.go   把各家图标的路径画成像素；cover_rehearsal_windows.go 只编进测试版
     cursor_motion_windows.go 光标的运动：cursor_motion.m 的 Go 版，常数和弹簧相同，长度按显示器缩放换算
     cursor_art_windows.go    光标的绘制：cursor_art.m 的形状和颜色，用 Go 逐像素画成分层窗口要的预乘 BGRA；窗口看不到下面的内容，雾改用固定的浅色压暗
     control_windows.go       还没做的部分（剪贴板、系统弹窗）的占位；锁屏检查

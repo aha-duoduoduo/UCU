@@ -7,8 +7,11 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"slices"
 	"time"
 	"unsafe"
+
+	"golang.org/x/image/draw"
 )
 
 const (
@@ -32,7 +35,14 @@ type bitmapInfoHeader struct {
 // height pixels. A covered window shows its own content: DWM's picture of it, or the
 // window drawing itself where that is unavailable.
 func CaptureWindow(wid uint32, width, height int) ([]byte, error) {
-	h := hwnd(wid)
+	img, err := windowPicture(hwnd(wid), width, height)
+	if err != nil {
+		return nil, err
+	}
+	return encodePNG(img)
+}
+
+func windowPicture(h hwnd, width, height int) (*image.NRGBA, error) {
 	if !h.valid() {
 		return nil, errors.New("the window is gone")
 	}
@@ -51,7 +61,7 @@ func CaptureWindow(wid uint32, width, height int) ([]byte, error) {
 	defer procReleaseDC.Call(0, screen)
 	crop := rect{fr.Left - wr.Left, fr.Top - wr.Top, fr.Right - wr.Left, fr.Bottom - wr.Top}
 	if img, err := composedPicture(screen, h, ww, wh, crop, width, height); err == nil {
-		return encodePNG(img)
+		return img, nil
 	}
 	// PrintWindow ended layered windows' processes (Cua's notes), and the window hears of it.
 	// A file dialog is Windows' own: WeChat's, covered since it opened, was black (2026-12-12).
@@ -62,7 +72,7 @@ func CaptureWindow(wid uint32, width, height int) ([]byte, error) {
 			return nil, err
 		}
 	}
-	onTop := uncovered(h, fr)
+	onTop := uncovered(h, fr) && coverState.window.Load() == 0 // behind the cover copies of the screen are black
 	if img == nil && !onTop {
 		return nil, errors.New("Windows has no picture of it while other windows cover it")
 	}
@@ -79,7 +89,7 @@ func CaptureWindow(wid uint32, width, height int) ([]byte, error) {
 			return nil, err
 		}
 	}
-	return encodePNG(img)
+	return img, nil
 }
 
 // memoryDC is a device context with a picture of that size to draw in.
@@ -240,13 +250,123 @@ func CaptureDisplay(index, width, height int) ([]byte, error) {
 		return nil, errors.New("no such display")
 	}
 	s := screens[index]
-	screen, _, _ := procGetDC.Call(0)
-	defer procReleaseDC.Call(0, screen)
-	r := rect{int32(s.X), int32(s.Y), int32(s.X + s.W), int32(s.Y + s.H)}
-	var img *image.NRGBA
-	withoutCursors(func() { img, err = scaleDC(screen, screen, r, width, height) })
+	img, err := screenPicture(rect{int32(s.X), int32(s.Y), int32(s.X + s.W), int32(s.Y + s.H)}, width, height)
 	if err != nil {
 		return nil, err
 	}
 	return encodePNG(img)
+}
+
+// screenPicture is part of the screen, without the cursors, scaled to width x height. Behind
+// the cover, where copies of the screen are black, it is put together from the windows.
+func screenPicture(r rect, width, height int) (img *image.NRGBA, err error) {
+	if coverState.window.Load() == 0 {
+		screen, _, _ := procGetDC.Call(0)
+		defer procReleaseDC.Call(0, screen)
+		withoutCursors(func() { img, err = scaleDC(screen, screen, r, width, height) })
+		return img, err
+	}
+	area := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
+	type layer struct {
+		p     image.Image
+		from  image.Point // where on the screen the picture's 0, 0 is
+		at    image.Rectangle
+		solid bool
+	}
+	var layers []layer // the top one first
+	for _, h := range allTopWindows() {
+		f := h.frame()
+		at := image.Rect(int(f.Left), int(f.Top), int(f.Right), int(f.Bottom))
+		in := at.Intersect(area)
+		if in.Empty() || !h.visible() || h.cloaked() || h.iconic() || h.exStyle()&wsExTransparent != 0 || // UCU's own, and other overlays
+			slices.ContainsFunc(layers, func(l layer) bool { return l.solid && in.In(l.at) }) {
+			continue
+		}
+		p, from, solid := windowLayer(h, at)
+		if p == nil {
+			debugf("no picture of %s %q for the screen's", h.class(), h.title())
+			continue
+		}
+		layers = append(layers, layer{p, from, at, solid})
+	}
+	whole := image.NewRGBA(image.Rect(0, 0, area.Dx(), area.Dy()))
+	draw.Draw(whole, whole.Rect, image.Black, image.Point{}, draw.Src)
+	for _, l := range slices.Backward(layers) {
+		draw.Draw(whole, l.p.Bounds().Add(l.from.Sub(area.Min)), l.p, l.p.Bounds().Min, draw.Over)
+	}
+	if width <= 0 || height <= 0 {
+		width, height = area.Dx(), area.Dy()
+	}
+	img = image.NewNRGBA(image.Rect(0, 0, width, height))
+	draw.ApproxBiLinear.Scale(img, img.Rect, whole, whole.Rect, draw.Src, nil)
+	return img, nil
+}
+
+// windowLayer is a window's picture, where on the screen its 0, 0 is, and whether it hides what
+// is behind the window. What is see-through in it stays so.
+func windowLayer(h hwnd, at image.Rectangle) (p image.Image, from image.Point, solid bool) {
+	if pix, w, ht, err := wgcCapture(h); err == nil {
+		m := image.NewRGBA(image.Rect(0, 0, w, ht))
+		blank, clear := true, 0
+		for i := 0; i+3 < len(pix) && i+3 < len(m.Pix); i += 4 {
+			m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]
+			blank = blank && pix[i]|pix[i+1]|pix[i+2] == 0
+			if pix[i+3] != 255 {
+				clear++
+			}
+		}
+		if blank && clear*2 > w*ht { // nothing to see
+			return nil, from, false
+		}
+		if !blank {
+			from, solid = at.Min, clear*100 < w*ht
+			if wr := h.rect(); w == int(wr.Right-wr.Left) && ht == int(wr.Bottom-wr.Top) { // with the resize borders
+				from = image.Pt(int(wr.Left), int(wr.Top))
+			}
+			if clear == 0 && h.exStyle()&wsExNoRedirection != 0 {
+				return withoutMargins(m), from, false
+			}
+			return m.SubImage(at.Sub(from)), from, solid
+		}
+	}
+	img, err := windowPicture(h, at.Dx(), at.Dy())
+	if err != nil {
+		return nil, from, false
+	}
+	if h.exStyle()&wsExNoRedirection != 0 {
+		return withoutMargins(img), at.Min, false
+	}
+	return img, at.Min, true
+}
+
+// withoutMargins cuts off the black rows and columns around a picture: the see-through margin
+// of a notification comes as solid black (2026-12-28).
+func withoutMargins(img interface {
+	image.Image
+	SubImage(image.Rectangle) image.Image
+}) image.Image {
+	b := img.Bounds()
+	black := func(r image.Rectangle) bool {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if r, g, b, _ := img.At(x, y).RGBA(); r|g|b != 0 {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	for !b.Empty() && black(image.Rect(b.Min.X, b.Min.Y, b.Max.X, b.Min.Y+1)) {
+		b.Min.Y++
+	}
+	for !b.Empty() && black(image.Rect(b.Min.X, b.Max.Y-1, b.Max.X, b.Max.Y)) {
+		b.Max.Y--
+	}
+	for !b.Empty() && black(image.Rect(b.Min.X, b.Min.Y, b.Min.X+1, b.Max.Y)) {
+		b.Min.X++
+	}
+	for !b.Empty() && black(image.Rect(b.Max.X-1, b.Min.Y, b.Max.X, b.Max.Y)) {
+		b.Max.X--
+	}
+	return img.SubImage(b)
 }

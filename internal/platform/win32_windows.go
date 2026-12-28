@@ -171,17 +171,18 @@ const (
 	wsMinimize = 0x20000000
 	gclStyle   = -26
 
-	wsChild         = 0x40000000
-	wsPopup         = 0x80000000
-	wsCaption       = 0x00C00000
-	wsDisabled      = 0x08000000
-	wsExToolWindow  = 0x00000080
-	wsExAppWindow   = 0x00040000
-	wsExNoActivate  = 0x08000000
-	wsExLayered     = 0x00080000
-	wsExTopmost     = 0x00000008
-	wsExTransparent = 0x00000020
-	csDblClks       = 0x0008
+	wsChild           = 0x40000000
+	wsPopup           = 0x80000000
+	wsCaption         = 0x00C00000
+	wsDisabled        = 0x08000000
+	wsExToolWindow    = 0x00000080
+	wsExAppWindow     = 0x00040000
+	wsExNoActivate    = 0x08000000
+	wsExLayered       = 0x00080000
+	wsExNoRedirection = 0x00200000 // WS_EX_NOREDIRECTIONBITMAP
+	wsExTopmost       = 0x00000008
+	wsExTransparent   = 0x00000020
+	csDblClks         = 0x0008
 
 	dwmwaExtendedFrameBounds = 9
 	dwmwaCloaked             = 14

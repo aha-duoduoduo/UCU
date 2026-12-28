@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"ucu/internal/fileutil"
+	"ucu/internal/platform"
 )
 
 // launch starts the daemon of the program exe: UCU.exe, whose name and icon Windows shows for
@@ -62,7 +63,7 @@ func startDetached(cmd *exec.Cmd) error {
 	const flags = windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP
 	ways := []*syscall.SysProcAttr{{CreationFlags: flags | windows.CREATE_BREAKAWAY_FROM_JOB}, {CreationFlags: flags}}
 	if packageName() != "" {
-		if shell, err := shellProcess(); err == nil {
+		if shell, err := platform.ShellProcess(); err == nil {
 			defer windows.CloseHandle(shell)
 			ways = append([]*syscall.SysProcAttr{{CreationFlags: flags, ParentProcess: syscall.Handle(shell)}}, ways...)
 		}
@@ -98,20 +99,6 @@ func userEnviron(env []string) []string {
 		}
 	}
 	return own
-}
-
-// shellProcess opens the shell of the user's session (File Explorer), to start a process as
-// its child, which takes its rights.
-func shellProcess() (windows.Handle, error) {
-	win := windows.GetShellWindow()
-	if win == 0 {
-		return 0, errors.New("no shell is running")
-	}
-	var pid uint32
-	if _, err := windows.GetWindowThreadProcessId(win, &pid); err != nil {
-		return 0, err
-	}
-	return windows.OpenProcess(windows.PROCESS_CREATE_PROCESS|windows.PROCESS_DUP_HANDLE, false, pid)
 }
 
 var procGetCurrentPackageFullName = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetCurrentPackageFullName")

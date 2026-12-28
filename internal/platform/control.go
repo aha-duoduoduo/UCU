@@ -86,6 +86,9 @@ func EssentialPermissions() bool { return AccessibilityTrusted(false) && ScreenR
 // ScreenLocked reports whether the login session's screen is locked.
 func ScreenLocked() bool { return C.ucu_screen_locked() != 0 }
 
+// SessionLocked is ScreenLocked: only on Windows can the desktop be out of reach unlocked.
+func SessionLocked() bool { return ScreenLocked() }
+
 // DisplayAsleep reports whether the main display is asleep.
 func DisplayAsleep() bool { return C.ucu_display_asleep() != 0 }
 

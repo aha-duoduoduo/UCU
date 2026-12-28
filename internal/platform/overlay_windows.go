@@ -436,6 +436,9 @@ func (c *cursorWin) order() {
 		return
 	}
 	after := ^uintptr(0) // HWND_TOPMOST
+	if w := coverState.window.Load(); w != 0 {
+		after = w // eyes see the cover alone
+	}
 	if c.target != 0 {
 		prev, _, _ := procGetWindow.Call(uintptr(c.target), gwHwndPrev)
 		if hwnd(prev) == c.h {

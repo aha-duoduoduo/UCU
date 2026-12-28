@@ -82,9 +82,15 @@ func keyEvent(vk int, up bool) sendInput {
 }
 
 func send(events ...sendInput) {
-	if len(events) > 0 {
-		procSendInput.Call(uintptr(len(events)), uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
+	if len(events) == 0 {
+		return
 	}
+	defer coverBeforeSend()()
+	sendInputs(events...)
+}
+
+func sendInputs(events ...sendInput) {
+	procSendInput.Call(uintptr(len(events)), uintptr(unsafe.Pointer(&events[0])), unsafe.Sizeof(events[0]))
 }
 
 var debugging = os.Getenv("UCU_DEBUG") == "1"
@@ -236,7 +242,10 @@ func MouseLocation() (float64, float64) {
 }
 
 // WarpMouse puts the real pointer back where it was.
-func WarpMouse(x, y float64) { procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y))) }
+func WarpMouse(x, y float64) {
+	defer coverBeforeSend()()
+	procSetCursorPos.Call(uintptr(int32(x)), uintptr(int32(y)))
+}
 
 // HIDMove moves the real pointer to a point and leaves it there.
 func HIDMove(x, y float64) {
