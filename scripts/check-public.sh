@@ -65,7 +65,7 @@ check_commits() ( # <range...>: authors, messages, added lines, and the tree at 
 	scan "commit authors and messages" "$work/meta" || found=1
 	# Exact public contact addresses from the dependency license notices.
 	allowed="$allowed"'|^(dustin@spy\.net|mattn\.jp@gmail\.com|edsrzf@gmail\.com)$'
-	git log -p --format= --no-ext-diff "$@" | grep '^+' > "$work/diff" || true
+	git log -p --format= --no-ext-diff "$@" | grep '^+' | cut -c2- > "$work/diff" || true
 	scan "lines added by the commits" "$work/diff" || found=1
 	hits=$(git grep -I -n -o -E -f "$work/patterns" "$tip" -- . | while IFS= read -r line; do
 		match=$(printf '%s\n' "$line" | cut -d: -f4-)
