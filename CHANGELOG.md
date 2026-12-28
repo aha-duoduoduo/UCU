@@ -2,6 +2,42 @@
 
 Each release's notes, newest first. `scripts/release.sh --publish` uses the section of the version it publishes. The format is described (in Chinese) in [docs/release.md](docs/release.md).
 
+## 0.5.1
+
+On Windows, the UCU window offers this version: click to install it.
+
+- Added Cover Mode: when you step away, a black screen with the time hides what agents are doing, keeps the computer awake, and locks it as soon as anyone touches the keyboard or mouse.
+- Improved web pages with embedded parts that never finish loading: reading and clicking them no longer waits 45 seconds.
+- Improved drags between apps on the Mac: they no longer stop as if you had taken over the mouse while nobody touched it.
+- Fixed a delete or send the agent retried while you were reading its approval card going ahead on its own.
+- Fixed keys and clicks meant for a window that had just closed going into another document.
+- Fixed lines typed twice when typing several lines failed partway through.
+- Fixed a recorded drag into another window landing in the wrong folder on replay. Recordings made with older versions stop at that step and ask you to do it.
+- Fixed a tab you moved out of the agent's group being closed when the agent finished.
+- Fixed the agent reading, changing or closing a page in the wrong browser when two browsers are linked and one is slow to answer.
+- Fixed codes and passwords typed into web pages, or written into addresses, appearing in the action log.
+- Fixed the browser extension notice in the menu bar panel showing when that browser is not open.
+- Fixed the panel still asking you to restore UCU by hand after you had done so following a failed update.
+- Fixed an app on Windows coming back to the front after the agent finished, and windows left unresponsive after a background action opened a dialog.
+- Fixed removing UCU from Codex also removing a server of your own named ucu.
+
+Windows 版会在 UCU 窗口里提醒这个新版，点一下就能安装。
+
+- 添加了遮挡模式：临时离开时，黑色屏幕只显示时间，挡住智能体正在做的事；电脑不睡眠，有人碰键盘或鼠标就立即锁屏。
+- 提升了含有一直加载不完的嵌入内容的网页：读取和点击不再白等 45 秒。
+- 提升了 Mac 上在两个应用之间拖动：没人碰电脑时，不再误以为你接过了鼠标而停下。
+- 修复了你正在看授权卡片时，智能体重试的删除或发送会自己执行下去的问题。
+- 修复了发给刚关闭窗口的按键和点击落到另一个文稿里的问题。
+- 修复了输入多行文字中途失败后，前面几行被再输入一遍的问题。
+- 修复了录制的跨窗口拖动回放时可能放进别的文件夹的问题；旧版录制的会停在这一步，请你自己拖。
+- 修复了你从智能体分组里拖出去的标签页，在智能体结束时被关掉的问题。
+- 修复了连着两个浏览器、其中一个回应慢时，智能体可能读取、修改或关掉另一个浏览器里网页的问题。
+- 修复了往网页里输入的验证码和密码，以及写在网址里的密码，出现在操作记录里的问题。
+- 修复了菜单栏面板在对应浏览器没打开时，也显示浏览器扩展提示的问题。
+- 修复了更新失败后你已经手动换回了 UCU，面板仍然要你手动处理的问题。
+- 修复了 Windows 上智能体做完后，某个应用又跑到最前面的问题，以及后台操作弹出对话框后窗口点不动的问题。
+- 修复了取消 UCU 接入 Codex 时，连你自己起名为 ucu 的服务一起删掉的问题。
+
 ## 0.5.0
 
 On Windows, the UCU window offers this version: click to install it.
