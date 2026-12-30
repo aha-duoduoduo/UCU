@@ -77,6 +77,8 @@ type At struct {
 	ExpectTo *Subject `json:"expectTo,omitempty"`
 	// Sites are the sites that have to be approved still when the command goes out.
 	Sites []string `json:"-"`
+	// By is the session that uses the tab (Calls.By).
+	By string `json:"by,omitempty"`
 	// FrameURLs are the full URLs from the tab down to DocumentID, for payment-page checks.
 	FrameURLs []string `json:"-"`
 	group     *Group

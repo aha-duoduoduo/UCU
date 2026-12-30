@@ -225,6 +225,11 @@ func sessionTabsClose(t *testing.T, user *devtools, links string) {
 	c.text(t, "browser_open", map[string]any{"url": webURL + "?host=group-kept"})
 	c.text(t, "browser_click", map[string]any{"tab_id": tabOf(t, "group"), "element": webElement(t, page, "link", "New tab link")})
 	c.text(t, "browser_scroll", map[string]any{"tab_id": tabOf(t, "user")})
+	maySleep := func() (may bool) {
+		user.eval(t, fmt.Sprintf("chrome.tabs.get(%d).then((tab) => tab.autoDiscardable)", tabOf(t, "group-kept")), &may)
+		return may
+	}
+	eventually(t, "the tab in use is kept from sleeping", func() bool { return !maySleep() })
 	for _, host := range []string{"group", "group-kept", "group-blank"} {
 		if line := tabLine(t, host); !strings.HasSuffix(line, `(in the tab group "Group Agent")`) {
 			t.Errorf("another session's tab shows in that session's group: %s", line)
@@ -234,6 +239,7 @@ func sessionTabsClose(t *testing.T, user *devtools, links string) {
 
 	c.end()
 	eventually(t, "the session's tabs close when it ends", func() bool { return tabLine(t, "group") == "" && tabLine(t, "group-blank") == "" })
+	eventually(t, "the tab that stays may sleep once the session ended", maySleep)
 	if line := tabLine(t, "group-kept"); line == "" || strings.Contains(line, "tab group") {
 		t.Errorf("the tab the user dragged out of the group stays open: %q", line)
 	}

@@ -13,7 +13,7 @@ const opened = new Promise((resolve, reject) => {
   request.onerror = () => reject(request.error);
 });
 
-async function kept(mode, step) {
+export async function kept(mode, step) {
   const store = (await opened).transaction("kept", mode).objectStore("kept");
   return new Promise((resolve, reject) => {
     const request = step(store);

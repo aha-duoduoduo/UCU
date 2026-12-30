@@ -445,6 +445,7 @@ type Calls struct {
 	// returns, unless nil, ends the wait: an *Error gives the command up, anything else holds
 	// it up (Held). It is told the command and how long that has had no answer.
 	stalled Stalled
+	session string // that of the agent, whose tabs are kept from sleeping (awake.js)
 }
 
 // Stalled looks for what keeps a page's command from being answered (Calls).
@@ -452,7 +453,13 @@ type Stalled func(at At, command string, waited time.Duration) error
 
 // For is how the call with ctx reaches the browser (see Calls).
 func (h *Hub) For(ctx context.Context, ready func(At) error, stalled Stalled) Calls {
-	return Calls{h, ctx, ready, stalled}
+	return Calls{hub: h, ctx: ctx, ready: ready, stalled: stalled}
+}
+
+// By is c for a session's use of the tabs.
+func (c Calls) By(session string) Calls {
+	c.session = session
+	return c
 }
 
 // do sends a command about a tab, or the browser for tab 0, waits for its reply and decodes
@@ -498,7 +505,7 @@ func (c Calls) sendFor(l *link, command string, kind kind, given At, id int, ext
 	}
 	deadline := time.Now().Add(callTimeout)
 	at := given
-	at.TabID = id
+	at.TabID, at.By = id, c.session
 	args, err := arguments(at, extra)
 	if err != nil {
 		return err

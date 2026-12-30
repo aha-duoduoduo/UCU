@@ -51,7 +51,7 @@ func (e *Engine) webWatching(session string, before *browserWindows) browser.Cal
 			return open
 		}
 		return e.unanswered(at, command, waited, before)
-	})
+	}).By(session)
 }
 
 // webReady applies pausing and the locked screen, which admit only checks for app calls.

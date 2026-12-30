@@ -9,6 +9,7 @@
 // Replied:  { id, ok: true, result }  or  { id, ok: false, code, error }
 // Each command's args and result are typed on the daemon's side in internal/browser/commands.go.
 
+import { keepAwake, letIdleSleep, sessionLeft } from "./awake.js";
 import { addToGroup, closeGroup, groupWindow, sessionGroup } from "./groups.js";
 import { unwatchDialogs, watchDialogs } from "./dialogs.js";
 import { frameOfElement, frameTree, linesOf, originOf, readDocuments, keptInView, readRows, sitesAt, sitesIn, throughParents } from "./frames.js";
@@ -57,6 +58,7 @@ chrome.alarms.create("reconnect", { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener(() => {
   reloadIfUpdated();
   connect();
+  letIdleSleep();
 });
 connect();
 
@@ -156,12 +158,16 @@ async function getTab(tabId) {
   return tab;
 }
 
-/** The tab must still be on the site the daemon approved, or the daemon checks again. */
-async function requireOrigin({ tabId, expectOrigin }) {
+/**
+ * The tab must still be on the site the daemon approved, or the daemon checks again. by: the
+ * session that uses it.
+ */
+async function requireOrigin({ tabId, expectOrigin, by }) {
   const tab = await getTab(tabId);
   if (originOf(tab.url ?? "") !== (expectOrigin ?? null)) {
     throw new CommandError("origin_changed", "the tab moved to another site");
   }
+  if (by) keepAwake(tabId, by);
   return tab;
 }
 
@@ -232,6 +238,7 @@ async function keepingNewTabsBehind(from, group, act) {
   const found = new Map(); // tab id -> its grouping
   const adopt = (tabId) => {
     openedByAgent(tabId);
+    if (group) keepAwake(tabId, group.session);
     if (!found.has(tabId)) found.set(tabId, grouped(tabId, group));
   };
   const keepBehind = (tabId, windowId) => {
@@ -442,13 +449,15 @@ const handlers = {
       : chrome.tabs.create({ url, active: false, windowId })
     ).catch(async () => (await chrome.windows.create({ url, focused: false })).tabs[0]);
     openedByAgent(tab.id);
+    if (group) keepAwake(tab.id, group.session);
     const grouping = await grouped(tab.id, group);
     await settle(tab.id);
     return { ...describe(await getTab(tab.id)), ...grouping };
   },
 
-  /** The session ended: the tabs it opened that are still in its group close. */
+  /** The session ended: the tabs it opened that are still in its group close, and those it used may sleep. */
   async endSession({ session, groupId, tabs }) {
+    await sessionLeft(session);
     await closeGroup(session, groupId, tabs ?? []);
     return { done: true };
   },

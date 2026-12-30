@@ -87,10 +87,10 @@ func TestWebNavigateFromANewTab(t *testing.T) {
 		t.Fatalf("navigate: %+v", r)
 	}
 	want := []string{
-		`tab {"tabId":3}`,
-		`navigate {"tabId":3,"url":"https://example.com/"}`,
-		`tab {"tabId":3}`,
-		`snapshot {"tabId":3,"expectOrigin":"https://example.com","frames":["https://maps.example"],"session":"s","maxChars":12000,"changesOnly":false}`,
+		`tab {"tabId":3,"by":"s"}`,
+		`navigate {"tabId":3,"by":"s","url":"https://example.com/"}`,
+		`tab {"tabId":3,"by":"s"}`,
+		`snapshot {"tabId":3,"expectOrigin":"https://example.com","frames":["https://maps.example"],"by":"s","session":"s","maxChars":12000,"changesOnly":false}`,
 	}
 	if got := sent(); !slices.Equal(got, want) {
 		t.Errorf("sent\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
