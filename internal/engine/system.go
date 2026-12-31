@@ -481,12 +481,12 @@ func (e *Engine) manageWindow(session string, a windowArgs) Result {
 			e.ctl.InvalidateRisky(windowPlace(t), desktopOf(t.app))
 		}
 	}
-	if !a.AllowFocusChange {
-		if a.Action == "raise" && inFront(t.app.PID) && frontWindow(t.app.PID) != t.win.ID {
-			if err := yieldToUser(t.app.PID, t.app.Name); err != nil {
-				return errorResult("%v", err)
-			}
+	if (a.Action == "raise" || a.Action == "unminimize") && inFront(t.app.PID) && frontWindow(t.app.PID) != t.win.ID {
+		if err := yieldToUser(t.app.PID, t.app.Name); err != nil {
+			return errorResult("%v", err)
 		}
+	}
+	if !a.AllowFocusChange {
 		guardFocus(t)
 	}
 	if err := t.beforeAction(nil); err != nil {
