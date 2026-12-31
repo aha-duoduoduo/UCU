@@ -232,10 +232,10 @@ func TestAsideLeavesTheTurnOfAnotherCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if two.aside("s", at) != nil {
+	if two.aside(at) != nil {
 		t.Error("a call without the turn may give it away")
 	}
-	if one.aside("s", at) == nil {
+	if one.aside(at) == nil {
 		t.Error("the call that has the turn cannot set the app aside")
 	}
 	free()

@@ -23,12 +23,12 @@ BOOL ucu_permission_granted(NSString *key) {
     return ucu_listen_access() != 0;
 }
 
-// The first request shows macOS's own prompt; later ones open the System Settings pane,
-// since macOS prompts only once per app.
 static NSString *ucu_asked_key(NSString *key) { return [@"ucu.requested." stringByAppendingString:key]; }
 
 BOOL ucu_permission_asked(NSString *key) { return [NSUserDefaults.standardUserDefaults boolForKey:ucu_asked_key(key)]; }
 
+// The first request shows macOS's own prompt; later ones open the System Settings pane,
+// since macOS prompts only once per app.
 void ucu_permission_request(NSDictionary *perm) {
     NSString *key = perm[@"key"];
     if (!ucu_permission_asked(key)) {

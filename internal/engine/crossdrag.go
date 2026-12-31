@@ -425,7 +425,7 @@ func (e *Engine) crossDrag(session string, a dragArgs) Result {
 	// 6. Read both source and destination back and report honestly.
 	actedAt := time.Now()
 	time.Sleep(200 * time.Millisecond)
-	r := e.crossDragReport(session, a, src, dst, toDesktop, deskDisplay, deskView, srcProbe, dstProbe, beforeDeskPNG, fromNode, toNode, dstLabel, x1, y1, x2, y2, p, actedAt)
+	r := e.crossDragReport(session, a, src, dst, toDesktop, deskDisplay, deskView, srcProbe, dstProbe, beforeDeskPNG, fromNode, dstLabel, x1, y1, x2, y2, p, actedAt)
 	return e.passedOn(session, r, srcKey, dstKey)
 }
 
@@ -1033,7 +1033,7 @@ func (e *Engine) crossDragReport(
 	deskView View,
 	srcProbe, dstProbe *probe,
 	beforeDeskPNG []byte,
-	fromNode, toNode *platform.Node,
+	fromNode *platform.Node,
 	dstLabel string,
 	x1, y1, x2, y2 float64,
 	p press,

@@ -120,7 +120,7 @@ func (c *Controller) answerSystem(r *pending, a Answer) (AnswerResult, error) {
 	case fillCancelled: // user cancelled or interacted with the dialog: never save or delete rules
 		r.answered = ""
 		return AnswerResult{}, ErrDialogGone
-	case fillUnknown: // outcome unconfirmed: never save or delete rules, and remind caller to check the dialog
+	case fillUnknown: // outcome unconfirmed: never save or delete rules
 		res := AnswerResult{Action: r.answered, Notice: unknownOutcomeNotice}
 		if a.Action == "always" {
 			saveErr := errors.New("the password was submitted, but UCU cannot check whether it was accepted, so it was not saved")

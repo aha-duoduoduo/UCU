@@ -8,7 +8,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 	const osascript = "/usr/bin/osascript"
 	for _, tc := range []struct {
 		name   string
-		owner  string
 		path   string
 		pid    int
 		strict bool
@@ -17,7 +16,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 	}{
 		{
 			name:   "authd accepted for exact requester path and pid",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: true,
@@ -26,7 +24,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "authd accepted for unrelated mdmclient ignored",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: true,
@@ -35,7 +32,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "concurrent second instance of same binary with different pid ignored",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: true,
@@ -44,7 +40,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "unattributed Evaluate denied never promotes to authDenied",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: false,
@@ -53,7 +48,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "unattributed Evaluate denied blocks strict save even with accept",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: true,
@@ -65,7 +59,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "unattributed Evaluate denied does not break attributed non-strict accept",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: false,
@@ -77,7 +70,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "unattributed authenticationSuccessful rejected even for System Settings",
-			owner:  "System Settings",
 			path:   "/System/Applications/System Settings.app/Contents/MacOS/System Settings",
 			pid:    500,
 			strict: true,
@@ -86,7 +78,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "unattributed authenticationSuccessful ignored for SecurityAgent",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: true,
@@ -95,7 +86,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "authd cancelled for exact requester",
-			owner:  "SecurityAgent",
 			path:   osascript,
 			pid:    777,
 			strict: true,
@@ -104,7 +94,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "coreauthd rejected for exact pid",
-			owner:  "coreautha",
 			path:   "/Applications/Test.app/Contents/MacOS/Test",
 			pid:    65526,
 			strict: false,
@@ -113,7 +102,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "coreauthd rejected for different pid ignored",
-			owner:  "coreautha",
 			path:   "/Applications/Test.app/Contents/MacOS/Test",
 			pid:    65526,
 			strict: false,
@@ -122,7 +110,6 @@ func TestAuthStateStreamingFilter(t *testing.T) {
 		},
 		{
 			name:   "coreauthd unrelated connection cancel ignored",
-			owner:  "coreautha",
 			path:   osascript,
 			pid:    777,
 			strict: true,

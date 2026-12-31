@@ -163,7 +163,7 @@ func (e *Engine) webPressPage(web browser.Calls, session string, at browser.At, 
 		return browser.Pressed{}, false, err
 	}
 	if w.moves() && needsDropConfirm(w, at.ExpectTo, spots.Drop) {
-		dropAgreed, err := e.webConfirmDrop(session, at, tab, spots.Drop, fmt.Sprintf("drop:%d:%d:%g:%g", w.from, w.to, w.dx, w.dy))
+		dropAgreed, err := e.webConfirmDrop(session, at, spots.Drop, fmt.Sprintf("drop:%d:%d:%g:%g", w.from, w.to, w.dx, w.dy))
 		*agreed = mergeAgreed(*agreed, dropAgreed)
 		if err != nil {
 			return browser.Pressed{}, false, err
@@ -303,7 +303,7 @@ func (e *Engine) webPressWindow(web browser.Calls, session string, at browser.At
 		return "", false, fmt.Errorf("nothing was pressed: %w", err)
 	}
 	if w.moves() && needsDropConfirm(w, at.ExpectTo, spots.Drop) {
-		dropAgreed, err := e.webConfirmDrop(session, at, tab, spots.Drop, fmt.Sprintf("drop:%d:%d:%g:%g", w.from, w.to, w.dx, w.dy))
+		dropAgreed, err := e.webConfirmDrop(session, at, spots.Drop, fmt.Sprintf("drop:%d:%d:%g:%g", w.from, w.to, w.dx, w.dy))
 		*agreed = mergeAgreed(*agreed, dropAgreed)
 		if err != nil {
 			return "", false, err

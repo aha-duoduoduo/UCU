@@ -293,7 +293,7 @@ func (e *Engine) admit(session, client string, tool ToolSpec, args json.RawMessa
 // aside lets other calls have an app while this one waits for the user, and gives a way
 // back that takes the app again and reports whether any call had it meanwhile. nil when
 // this call does not hold the app's turn.
-func (e *Engine) aside(session string, t target) control.Aside {
+func (e *Engine) aside(t target) control.Aside {
 	// Reacquiring the app while holding the foreground would invert the lock order.
 	if e.inFront.Load() {
 		return nil
@@ -448,7 +448,7 @@ func (e *Engine) confirmRiskyWith(session string, t target, verb, label string, 
 	what, scope := riskyScope(t, verb, rawLabel, node, detail)
 	scope.Subjects = nonEmpty(append(scope.Subjects, extraSubjects...)...)
 	scope.Places = nonEmpty(append(scope.Places, extraPlaces...)...)
-	return e.goAhead(session, t, time.Now(), askRisky(e.ctl, e.ctx, session, e.clientOf(session), title, what, t.app.Path, scope, e.aside(session, t)))
+	return e.goAhead(session, t, time.Now(), askRisky(e.ctl, e.ctx, session, e.clientOf(session), title, what, t.app.Path, scope, e.aside(t)))
 }
 
 // goAhead is heard for an action that had set its app aside for the answer, and has it again.
@@ -510,9 +510,9 @@ func (e *Engine) confirmPaymentWith(session string, t target, n *platform.Node, 
 		var err error
 		if len(scopedPlaces) > 0 || scopeKey != "" {
 			err = askPaymentScoped(e.ctl, e.ctx, session, e.clientOf(session), page, t.app.Path,
-				control.RiskyScope{Subjects: subjects, Key: scopeKey, Places: scopedPlaces}, e.aside(session, t))
+				control.RiskyScope{Subjects: subjects, Key: scopeKey, Places: scopedPlaces}, e.aside(t))
 		} else {
-			err = e.ctl.ConfirmPayment(e.ctx, session, e.clientOf(session), page, t.app.Path, subjects, e.aside(session, t))
+			err = e.ctl.ConfirmPayment(e.ctx, session, e.clientOf(session), page, t.app.Path, subjects, e.aside(t))
 		}
 		if err := e.goAhead(session, t, time.Now(), err); err != nil {
 			return err

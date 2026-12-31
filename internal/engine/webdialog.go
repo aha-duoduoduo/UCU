@@ -366,7 +366,7 @@ func (e *Engine) webDialog(session string, a webDialogArgs) Result {
 	if e.prog != nil {
 		e.prog.web.dialog = nil
 	}
-	return e.dialogAnswered(session, at, tab, h, d, button.ID == d.accept.ID, letBe, before, fmt.Sprintf("Pressed %q.", button.Label))
+	return e.dialogAnswered(session, at, h, d, button.ID == d.accept.ID, letBe, before, fmt.Sprintf("Pressed %q.", button.Label))
 }
 
 // dialogTakes is how long after it shows a dialog takes a press: Chrome passes over one
@@ -448,7 +448,7 @@ func goes(open func() bool, d time.Duration) bool {
 }
 
 // dialogAnswered goes on with what the dialog held up, and reports the page.
-func (e *Engine) dialogAnswered(session string, at browser.At, tab browser.TabNow, h *heldDialog, d *pageDialog, accepted bool, letBe func(pageDialog), before *browserWindows, note string) (result Result) {
+func (e *Engine) dialogAnswered(session string, at browser.At, h *heldDialog, d *pageDialog, accepted bool, letBe func(pageDialog), before *browserWindows, note string) (result Result) {
 	writes := h.step.kind == actType || h.step.kind == actSubmit
 	if writes {
 		defer func() { result.log = writeSummary("browser_dialog", result) }()

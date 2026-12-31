@@ -128,7 +128,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 	}
 	p := press{pts: []platform.PathPoint{{X: 100, Y: 60}, {X: 600, Y: 60, At: 0.3}}, up: 0.55}
 	noShot := false
-	res := e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, time.Now())
+	res := e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, time.Now())
 	if !strings.Contains(res.Text, "Result: confirmed") || !strings.Contains(res.Text, "Source (SourceApp):") || !strings.Contains(res.Text, "Destination (DestApp):") {
 		t.Errorf("confirmed case unexpected:\n%s", res.Text)
 	}
@@ -143,7 +143,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 			Nodes: []platform.Node{{ID: 10, Role: "AXStaticText", Label: "Drop here", Focused: true, X: 550, Y: 50, W: 100, H: 30}},
 		}, nil
 	}
-	res = e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, time.Now())
+	res = e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, time.Now())
 	if strings.Contains(res.Text, "Result: confirmed") || !strings.Contains(res.Text, "Result: not confirmed") {
 		t.Errorf("focus-only destination must not be called confirmed:\n%s", res.Text)
 	}
@@ -155,7 +155,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 	t.Cleanup(func() { crossCaptureDesk = origCapture })
 	toDesktop := func(after []byte) Result {
 		crossCaptureDesk = func(int, int, int) ([]byte, error) { return after, nil }
-		return e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, target{}, true, 0, NewView(0, 0, 200, 200), srcProbe, nil, beforeImg, nil, nil, "(100,100) on Desktop", 100, 60, 100, 100, p, time.Now())
+		return e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, target{}, true, 0, NewView(0, 0, 200, 200), srcProbe, nil, beforeImg, nil, "(100,100) on Desktop", 100, 60, 100, 100, p, time.Now())
 	}
 	if res := toDesktop(afterImg); res.changed != nil || res.doubted || !strings.Contains(res.Text, "Result: not certain") {
 		t.Errorf("a changed desktop picture is not certain: changed %v, doubted %v\n%s", res.changed, res.doubted, res.Text)
@@ -177,7 +177,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 	prog := &program{e: e, session: "s", before: map[int]map[uint32]platform.Window{}}
 	inProgram := &Engine{core: e.core, ctx: e.ctx, prog: prog}
 	at := time.Now()
-	res = inProgram.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, at)
+	res = inProgram.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, dst, false, 0, View{}, srcProbe, dstProbe, nil, nil, "Drop zone in DestApp", 100, 60, 600, 60, p, at)
 	if !slices.Equal(res.opened, []int{3}) || !strings.Contains(Gist(res.Text, true), "Opened window 3") {
 		t.Errorf("the opened window is not told to the program: %v\n%s", res.opened, res.Text)
 	}

@@ -134,7 +134,7 @@ func (e *Engine) webConfirmDrag(session string, at *browser.At, tab browser.TabN
 
 // webConfirmDrop confirms the actual element lying under the resolved drop point (for drags
 // with dx/dy offsets, or where another element sits at the drop coordinates).
-func (e *Engine) webConfirmDrop(session string, at browser.At, tab browser.TabNow, drop *browser.Subject, detail string) (webAgreed, error) {
+func (e *Engine) webConfirmDrop(session string, at browser.At, drop *browser.Subject, detail string) (webAgreed, error) {
 	if drop == nil {
 		return webAgreed{}, nil
 	}
