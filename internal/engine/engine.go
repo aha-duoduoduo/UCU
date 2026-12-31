@@ -42,6 +42,16 @@ func errorResult(format string, a ...any) Result {
 	return Result{Text: fmt.Sprintf(format, a...), IsError: true}
 }
 
+func hasTextTarget(args map[string]any) bool {
+	for key := range args {
+		switch strings.ToLower(key) {
+		case "target", "from_target", "to_target":
+			return true
+		}
+	}
+	return false
+}
+
 func writeSummary(tool string, r Result) string {
 	if r.IsError {
 		return tool + " failed"
@@ -253,7 +263,8 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 	}
 	start := time.Now()
 	defer func() {
-		failedSearch := r.IsError && (spec.Name == "find" || spec.Name == "browser_find")
+		logged := journal.Redact(args)
+		failedSearch := r.IsError && (spec.Name == "find" || spec.Name == "browser_find" || hasTextTarget(logged))
 		if spec.writes == "text" || spec.writes == "value" || spec.Name == "wait_for" || failedSearch {
 			r.log = writeSummary(tool, r)
 		}
@@ -262,7 +273,7 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 			gist = Gist(r.Text, false)
 		}
 		e.Journal.Add(journal.Entry{Time: start, Session: session, Client: client, Tool: tool,
-			Args: journal.Redact(args), OK: !r.IsError, Summary: journal.Summarize(gist),
+			Args: logged, OK: !r.IsError, Summary: journal.Summarize(gist),
 			Millis: time.Since(start).Milliseconds()})
 	}()
 	e.clients.Store(session, client)
