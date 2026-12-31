@@ -27,6 +27,10 @@ static _Atomic uint32_t gKeysSeen;
 static CFMachPortRef gInputTap;
 static CFRunLoopRef gInputLoop;
 
+// Secure input hides even our own keystrokes from the tap. macOS still counts
+// them (2026-12-31), so count our key downs at the sender only.
+void ucu_cover_key_posted(void) { gKeysSeen++; }
+
 static void ucu_cover_broken(const char *why) {
     if (!atomic_exchange(&gBroken, 1)) ucuCoverBroken((char *)why);
 }
@@ -54,8 +58,8 @@ static CGEventRef ucu_cover_tap(CGEventTapProxy proxy, CGEventType type, CGEvent
         ucu_cover_input("the input watch was interrupted");
         return e;
     }
-    if (type == kCGEventKeyDown && !CGEventGetIntegerValueField(e, kCGKeyboardEventAutorepeat)) gKeysSeen++; // as the system counts them
     if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) == kUCUForegroundEventTag) return e;
+    if (type == kCGEventKeyDown && !CGEventGetIntegerValueField(e, kCGKeyboardEventAutorepeat)) gKeysSeen++; // as the system counts them
     if (type == kCGEventNull) return e;
     if (type == kCGEventMouseMoved && ucu_cover_still(e)) return e;
     if (type == kCGEventKeyDown && CGEventGetIntegerValueField(e, kCGKeyboardEventKeycode) == kVK_Escape) gEscape = 1;

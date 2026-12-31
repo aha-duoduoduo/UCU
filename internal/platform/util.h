@@ -166,6 +166,7 @@ static inline int ucu_scroll_part(int d, int steps, int i) { return d / steps + 
 // The tag events ucu posts to the HID system in foreground mode carry (in their source user
 // data, "UCUF"), so its own key monitors skip them.
 static const int64_t kUCUForegroundEventTag = 0x55435546;
+void ucu_cover_key_posted(void);
 
 // Height of the primary display, used to flip between AppKit and Quartz coordinates.
 static inline double ucu_primary_height(void) {

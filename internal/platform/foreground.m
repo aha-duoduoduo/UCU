@@ -16,6 +16,7 @@ static void ucu_hid_post(CGEventRef e) {
     if (!e) return;
     CGEventSetIntegerValueField(e, kCGEventSourceUserData, kUCUForegroundEventTag);
     CGEventPost(kCGHIDEventTap, e);
+    if (CGEventGetType(e) == kCGEventKeyDown) ucu_cover_key_posted();
     CFRelease(e);
 }
 
