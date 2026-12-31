@@ -24,6 +24,7 @@ type status struct {
 	Approvals            []approval             `json:"approvals"`
 	AllSites             bool                   `json:"all_sites"` // every site allowed without asking
 	NoCover              bool                   `json:"no_cover"`  // this computer cannot be locked
+	CoverError           string                 `json:"coverError,omitempty"`
 	Activity             []activity             `json:"activity"`
 	Rules                []ruleRow              `json:"rules"`
 	NeedsInputMonitoring bool                   `json:"needs_input_monitoring"`
@@ -59,7 +60,7 @@ func (c *Controller) push() {
 	c.pushMu.Lock()
 	defer c.pushMu.Unlock()
 	c.mu.Lock()
-	stale, extension := c.extensionOutdated, c.extensionView
+	stale, extension, coverError := c.extensionOutdated, c.extensionView, c.coverError
 	cfg, paused, activities, names, rules, update, manual, updateState, updateError := c.cfg.clone(), c.paused, c.activities(), maps.Clone(c.names), c.ruleRows(), c.update, c.manualUpdate, c.updateState, c.updateError
 	c.mu.Unlock()
 	approvals := []approval{} // an empty list, never null
@@ -90,7 +91,7 @@ func (c *Controller) push() {
 	})
 	platform.StatusUpdate(status{
 		Paused: paused, Shortcut: cfg.PauseShortcut, Shortcuts: shortcuts, Confirm: cfg.confirmRisky(),
-		Approvals: approvals, AllSites: slices.Contains(cfg.Allow, AllSites), NoCover: !platform.CanLock(), Activity: activities, Rules: rules,
+		Approvals: approvals, AllSites: slices.Contains(cfg.Allow, AllSites), NoCover: !platform.CanLock(), CoverError: coverError, Activity: activities, Rules: rules,
 		NeedsInputMonitoring: !platform.InputMonitoringGranted(), Integrations: agents.List(), Version: version.Version,
 		Update: update, ManualUpdate: manual, UpdateState: updateState, UpdateError: updateError, ExtensionOutdated: stale, Extension: extension,
 	})
@@ -124,8 +125,23 @@ func (c *Controller) statusAction(action, arg string) {
 		return
 	case "cover":
 		go func() {
+			var reason string
 			if err := c.Cover(); err != nil {
 				log.Printf("cover: %v", err)
+				if !platform.AccessibilityTrusted(false) {
+					reason = l10n.T("Accessibility permission missing")
+				} else {
+					reason = l10n.T("Some displays could not be covered")
+				}
+			} else {
+				platform.CloseStatusPanel()
+			}
+			c.mu.Lock()
+			changed := c.coverError != reason
+			c.coverError = reason
+			c.mu.Unlock()
+			if changed {
+				c.push()
 			}
 		}()
 		return

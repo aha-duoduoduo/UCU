@@ -99,6 +99,8 @@
 "Agents Can Work" = "智能体可以操作";
 "Paused. Agents wait until you turn this on." = "已暂停，智能体会等你打开开关";
 "Cover Mode" = "遮挡模式";
+"Accessibility permission missing" = "没有辅助功能权限";
+"Some displays could not be covered" = "部分屏幕遮挡失败";
 "Open UCU…" = "打开 UCU…";
 "Quit" = "退出";
 "Chrome Extensions" = "Chrome 扩展程序";

@@ -171,7 +171,13 @@ static UCUMenuRow *ucu_pop_item(NSString *title, void (^action)(void)) {
 
     UCUMenuRow *cover = ucu_pop_item(NSLocalizedString(@"Cover Mode", nil), ^{ [weakSelf cover]; });
     if (state.noCover) [cover disable];
-    [groups addObject:@[cover, ucu_pop_item(NSLocalizedString(@"Open UCU…", nil), ^{ [weakSelf openWindow]; }), ucu_pop_item(NSLocalizedString(@"Quit", nil), ^{ [weakSelf quit]; })]];
+    NSMutableArray *actions = [NSMutableArray arrayWithObject:cover];
+    if (state.coverError.length) {
+        [actions addObject:ucu_pop_line(@[ucu_pop_text(state.coverError, 12, NSFontWeightRegular, NSColor.secondaryLabelColor)], 22)];
+    }
+    [actions addObject:ucu_pop_item(NSLocalizedString(@"Open UCU…", nil), ^{ [weakSelf openWindow]; })];
+    [actions addObject:ucu_pop_item(NSLocalizedString(@"Quit", nil), ^{ [weakSelf quit]; })];
+    [groups addObject:actions];
 
     NSMutableArray *views = [NSMutableArray array];
     for (NSArray *g in groups) [views addObjectsFromArray:g];
@@ -251,7 +257,6 @@ static UCUMenuRow *ucu_pop_item(NSString *title, void (^action)(void)) {
     ucu_status_send(UCUActionUpdateNow, @"");
 }
 - (void)cover {
-    [self close];
     ucu_status_send(UCUActionCover, @"");
 }
 - (void)openWindow {
@@ -268,6 +273,10 @@ void ucu_popover_toggle(NSStatusBarButton *button) {
     UCUPopover *p = ucu_popover();
     if (p.panel.visible) [p close];
     else [p showUnder:button];
+}
+
+void ucu_popover_close(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{ [ucu_popover() close]; });
 }
 
 void ucu_popover_refresh(void) {

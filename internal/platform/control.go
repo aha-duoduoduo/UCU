@@ -52,6 +52,8 @@ func StatusUpdate(state any) {
 	C.ucu_status_update(c)
 }
 
+func CloseStatusPanel() { C.ucu_popover_close() }
+
 // SetPauseShortcut installs the pause shortcut ("esc3", "esc2", "ctrl+opt+cmd+p", "off").
 func SetPauseShortcut(spec string) {
 	c, free := cstr(spec)

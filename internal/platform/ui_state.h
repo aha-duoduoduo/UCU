@@ -58,6 +58,7 @@ static NSString *const UCUActionUpdateNow = @"update_now";      // install the d
 @property(nonatomic, readonly) BOOL paused, confirm, needsInputMonitoring;
 @property(nonatomic, readonly) BOOL allSites; // every site allowed without asking
 @property(nonatomic, readonly) BOOL noCover;  // this Mac cannot be locked
+@property(nonatomic, readonly, copy) NSString *coverError;
 @property(nonatomic, readonly) NSString *shortcut, *version;
 @property(nonatomic, readonly) BOOL extensionOutdated;
 @property(nonatomic, readonly) NSString *extensionState, *extensionButton, *extensionAction;

@@ -30,6 +30,7 @@ type uiState struct {
 	Approvals         []uiApproval
 	AllSites          bool `json:"all_sites"`
 	NoCover           bool `json:"no_cover"`
+	CoverError        string
 	Activity          []uiActivity
 	Rules             []uiRule
 	Integrations      []uiIntegration
@@ -303,6 +304,8 @@ func togglePanel() {
 	})
 }
 
+func CloseStatusPanel() { go mygo.RunOnMain(closePanel) }
+
 func closePanel() {
 	if gui.panel != nil {
 		gui.panel.Close()
@@ -417,7 +420,13 @@ func panelView() {
 			}
 		})
 		ui.Dynamic(func() {
-			popItemRow(tr("Cover Mode"), !gui.state.Get().NoCover, func() { closePanel(); uiSend("cover", "") })
+			st := gui.state.Get()
+			popItemRow(tr("Cover Mode"), !st.NoCover, func() { uiSend("cover", "") })
+			if st.CoverError != "" {
+				ui.Row().Style(popLine(22)).Children(func() {
+					ui.Text(st.CoverError).Style(popNote)
+				})
+			}
 		})
 		popItemRow(tr("Open UCU…"), true, func() { closePanel(); showWindow() })
 		popItemRow(tr("Quit"), true, func() { closePanel(); uiSend("quit", "") })

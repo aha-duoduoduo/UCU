@@ -210,6 +210,7 @@ void ucu_overlay_color(const char *session, double *hue, double *saturation);
 // status.m, window.m, panel.m: the menu bar item and pause shortcut, the window, the
 // prompt banners.
 void ucu_status_update(const char *state_json);
+void ucu_popover_close(void);
 void ucu_hotkey_set(const char *spec);
 void ucu_main_window_show(int auto_request);
 int ucu_prompt(const char *spec_json, double timeout);

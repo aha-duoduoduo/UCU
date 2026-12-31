@@ -55,7 +55,7 @@ static NSArray *ucu_items(id list, id (^make)(NSDictionary *d)) {
 @property(nonatomic, readwrite) BOOL paused, confirm, needsInputMonitoring, allSites, noCover;
 @property(nonatomic, readwrite) BOOL extensionOutdated;
 @property(nonatomic, readwrite) NSString *extensionState, *extensionButton, *extensionAction;
-@property(nonatomic, readwrite, copy) NSString *manualUpdate;
+@property(nonatomic, readwrite, copy) NSString *manualUpdate, *coverError;
 @property(nonatomic, readwrite) NSString *shortcut, *version, *update;
 @property(nonatomic, readwrite) NSArray *shortcuts, *approvals, *activity, *rules, *integrations;
 @end
@@ -69,6 +69,7 @@ static NSArray *ucu_items(id list, id (^make)(NSDictionary *d)) {
     s.paused = ucu_bool(j, @"paused");
     s.confirm = ucu_bool(j, @"confirm");
     s.noCover = ucu_bool(j, @"no_cover");
+    s.coverError = ucu_str(j, @"coverError");
     s.needsInputMonitoring = ucu_bool(j, @"needs_input_monitoring");
     s.allSites = ucu_bool(j, @"all_sites");
     s.shortcut = ucu_str(j, @"shortcut");

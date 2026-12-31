@@ -75,6 +75,7 @@ type Controller struct {
 	paused      bool
 	coverUp     bool // the cover is up (cover.go)
 	coverEnds   chan coverEnd
+	coverError  string
 	session     map[string]bool      // session|id allowed for that session
 	declined    map[string]time.Time // session|id the user turned down
 	payments    map[string]grant     // session|page the user allowed
