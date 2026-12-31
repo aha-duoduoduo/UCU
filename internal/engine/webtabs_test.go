@@ -1,8 +1,12 @@
 package engine
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"ucu/internal/journal"
 )
 
 func TestCloseSameTitleAcrossSites(t *testing.T) {
@@ -44,4 +48,43 @@ func TestCloseSameTitleAcrossSites(t *testing.T) {
 		}
 	}
 	t.Errorf("did not close the only tab read: %v", sent()[before:])
+}
+
+func TestTabAddressesInLog(t *testing.T) {
+	e := New(nil)
+	path := filepath.Join(t.TempDir(), "actions.jsonl")
+	e.Journal = journal.Open(path)
+	log := journal.NewReader(path)
+	const address = "https://shop.example/orders?code=private#details"
+	fakeExtension(t, e.Browser, func(command string) map[string]any {
+		tab := map[string]any{"tabId": 11, "title": "Orders", "url": address, "origin": "https://shop.example"}
+		if command == "tabs" {
+			return map[string]any{"tabs": []map[string]any{tab}}
+		}
+		return tab
+	})
+	for _, c := range []struct {
+		tool, key, name, want string
+		missing               bool
+	}{
+		{"browser_read", "tab", address, "https://shop.example/orders", false},
+		{"browser_tabs", "site", "shop.example/orders?code=private", "shop.example/orders", false},
+		{"browser_read", "tab", "localhost:3000/callback?code=private", "localhost:3000/callback", true},
+		{"browser_read", "tab", "other.example/cb#private", "other.example/cb", true},
+		{"browser_read", "tab", "Ready? Check #2", "Ready? Check #2", true},
+	} {
+		args, _ := json.Marshal(map[string]string{c.key: c.name})
+		r := e.Call("s", "test", c.tool, args)
+		if r.IsError != c.missing || !strings.Contains(r.Text, c.want) {
+			t.Fatalf("%s %s: %s", c.tool, args, r.Text)
+		}
+		entries, err := log.Read()
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("log for %s: %v %v", args, entries, err)
+		}
+		entry := entries[0]
+		if entry.Args[c.key] != c.want || strings.Contains(entry.Summary, "private") || strings.Contains(entry.Summary, "#details") {
+			t.Errorf("%s: logged %v %q", c.name, entry.Args, entry.Summary)
+		}
+	}
 }

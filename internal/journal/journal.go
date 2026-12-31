@@ -90,8 +90,10 @@ func redact(v any) {
 				v[k] = Keys(s)
 			case isText && (name == "text" || name == "value" || name == "message" || name == "code"):
 				v[k] = typedChars(len([]rune(s)))
-			case isText && name == "url":
+			case isText && (name == "url" || name == "site"):
 				v[k] = cleanURL(s)
+			case isText:
+				v[k] = cleanAddresses(s)
 			default:
 				redact(x)
 			}
@@ -191,20 +193,28 @@ var (
 	port          = regexp.MustCompile(`:[0-9]*$`)
 )
 
-// addresses finds the web addresses in a result (a page read starts with its address), and
-// whatever has a user and a password as one does. They go on to the next space: a quotation
-// mark may be in any part of one, with a secret after it.
-var addresses = regexp.MustCompile(`[^\s@:"'<>]*:[^\s@]+@\S+|([a-zA-Z][a-zA-Z0-9+.-]*:)?//\S+`)
+// A tab name may be an address without a scheme or a title with punctuation.
+// Quotes can occur within an address, so a space ends it.
+var addresses = regexp.MustCompile(`[^\s@:"'<>]*:[^\s@]+@\S+|([a-zA-Z][a-zA-Z0-9+.-]*:)?//\S+` +
+	`|(?:[\pL\pN._-]+\.[\pL\pN_-]+|(?i:localhost)|\[[\da-fA-F:.]+\])(?::\d+)?(?:/[^\s?#]*)?[?#]\S+` +
+	`|[\pL\pN_-]+(?::\d+|/)[^\s?#]*[?#]\S+`)
+
+func cleanAddresses(s string) string {
+	if !strings.ContainsAny(s, "?#@") {
+		return s
+	}
+	return addresses.ReplaceAllStringFunc(s, func(a string) string {
+		if !strings.ContainsAny(a, "?#@") {
+			return a
+		}
+		return cleanURL(a)
+	})
+}
 
 // Summarize fits a result's gist (what the call did and its verdict, in one line) to the
 // log: addresses without their query, at most 300 characters.
 func Summarize(gist string) string {
-	out := addresses.ReplaceAllStringFunc(gist, func(a string) string {
-		if !strings.ContainsAny(a, "?#@") {
-			return a // nothing to take out, and what follows it in the text stays
-		}
-		return cleanURL(a)
-	})
+	out := cleanAddresses(gist)
 	if r := []rune(out); len(r) > 300 {
 		out = string(r[:300]) + "…"
 	}
