@@ -1960,7 +1960,7 @@ func TestATabsNameMeansOneTab(t *testing.T) {
 		}
 		return map[string]any{"done": true}
 	})
-	for name, want := range map[string]int{"orders": 12, "may": 13, "shop.example/orders": 11, "orders of": 13, "order": 11} {
+	for name, want := range map[string]int{"orders": 12, "may": 13, "shop.example/orders": 11, "orders of": 13} {
 		if id, err := e.resolveTabName("s", flexTab(name), true); id != want {
 			t.Errorf("a call takes %q for tab %d, not %d: %v", name, id, want, err)
 		}
@@ -1968,6 +1968,13 @@ func TestATabsNameMeansOneTab(t *testing.T) {
 		if !strings.Contains(res.Text, fmt.Sprintf("Returned: %d", want)) {
 			t.Errorf("a program takes %q for another tab than %d: %s", name, want, res.Text)
 		}
+	}
+	if id, err := e.resolveTabName("s", "order", false); id != 11 || err != nil {
+		t.Errorf("reading by a word in one address and two titles: %d, %v", id, err)
+	}
+	tells(t, runProgram(e, `return tab("order").id`), false, "Returned: 11")
+	if id, err := e.resolveTabName("s", "order", true); id != 0 || err == nil || !strings.Contains(err.Error(), "3 tabs match") {
+		t.Errorf("changing a tab by a word in one address and two titles: %d, %v", id, err)
 	}
 }
 

@@ -156,9 +156,8 @@ func (e *Engine) lookedAtUnsure() error {
 	return errors.New("another browser did not answer, and the user may be in that one, so which tab they are looking at is not certain. " + how + ", or try again in a moment")
 }
 
-// tabsNamed are those of tabs that a name fits best, in the order given: a whole title or address
-// goes before a part of one, and then a site this client may use before one it would have to
-// ask for, whose tabs only their title and site are matched of.
+// A whole title or address beats a partial match. Site approval orders the matches
+// for reading but cannot rule out a namesake before a change.
 func (e *Engine) tabsNamed(session string, tabs []browser.ListedTab, name string) []browser.ListedTab {
 	name = strings.TrimSpace(name)
 	word := plainWords(name)
@@ -177,8 +176,8 @@ func (e *Engine) tabsNamed(session string, tabs []browser.ListedTab, name string
 		}
 		fits[rank] = append(fits[rank], t)
 	}
-	for _, fit := range fits {
-		if len(fit) > 0 {
+	for i := 0; i < len(fits); i += 2 {
+		if fit := append(fits[i], fits[i+1]...); len(fit) > 0 {
 			return fit
 		}
 	}

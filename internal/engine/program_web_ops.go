@@ -398,8 +398,7 @@ func (p *program) webCheck(a programArgs, one func(*aim, string) (platform.Node,
 	}
 }
 
-// findTab is the tab a program names by a part of its title, site or address, the last used
-// of several, or the one the user is looking at when it names none or says "active".
+// findTab resolves the name now, before the program says whether it will change the page.
 func (p *program) findTab(words string) (any, error) {
 	if namesActiveTab(strings.TrimSpace(words)) {
 		words = ""
@@ -435,7 +434,7 @@ func (p *program) findTab(words string) (any, error) {
 		if slices.ContainsFunc(fit, func(t browser.ListedTab) bool { return t.Browser != fit[0].Browser }) {
 			in = " in " + fit[0].Browser + ", others are in another browser"
 		}
-		p.tell("%d tabs fit %q; the last used was taken for reading: tab %d %q%s (use tab(id) before changing one)", len(fit), words, fit[0].ID, clip(fit[0].Title, 60), in)
+		p.tell("%d tabs fit %q; reading tab %d %q%s (use tab(id) before changing one)", len(fit), words, fit[0].ID, clip(fit[0].Title, 60), in)
 		info := tabInfo(fit[0])
 		info.Ambiguous = true
 		return info, nil

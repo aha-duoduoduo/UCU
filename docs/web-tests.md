@@ -16,6 +16,8 @@
 
 读取网页不能返回密码：密码框里已有密码时不返回，网页随后换成普通输入框把密码显示出来，再读也不返回。由 `TestPages/ExistingPassword` 检查，用独立浏览器和虚构密码。
 
+同名网页的选择可用 `make test PKG=./internal/engine/ RUN='TestCloseSameTitleAcrossSites|TestATabsNameMeansOneTab'` 检查，无需打开浏览器。两个网站只有一个已允许时，分别核对按标题读取、关闭、指定已读页，以及完整和部分匹配的先后顺序。
+
 ## 任务
 
 每项要同时满足“核对”和“通过”。结果文件里的 `data`、`region` 等以网页收到的为准，不看智能体自己怎么说。
