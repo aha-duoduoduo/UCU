@@ -482,6 +482,11 @@ func (e *Engine) manageWindow(session string, a windowArgs) Result {
 		}
 	}
 	if !a.AllowFocusChange {
+		if a.Action == "raise" && inFront(t.app.PID) && frontWindow(t.app.PID) != t.win.ID {
+			if err := yieldToUser(t.app.PID, t.app.Name); err != nil {
+				return errorResult("%v", err)
+			}
+		}
 		guardFocus(t)
 	}
 	if err := t.beforeAction(nil); err != nil {
@@ -497,6 +502,11 @@ func (e *Engine) manageWindow(session string, a windowArgs) Result {
 				return errorResult("%v", err)
 			}
 			note = "Brought the window in front of everything, where it stays."
+		} else if inFront(t.app.PID) {
+			note = "The app is in front. Raising a window here can cover the user's other window and move keyboard focus."
+			if frontWindow(t.app.PID) == t.win.ID {
+				note = "This window is now in front of the app's other windows on the user's screen. It may also have keyboard focus."
+			}
 		}
 		return e.state(t, note, a.optsFor(session, true))
 	}

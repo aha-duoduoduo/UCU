@@ -53,8 +53,7 @@ func AXWindow(pid int, wid uint32, action string, x, y, w, h float64) error {
 	case "resize":
 		return pos(0, 0, 0, int32(math.Round(w))+extraW, int32(math.Round(h))+extraH, swpNoMove|swpNoZOrder)
 	case "raise":
-		// In front of the app's other windows, where its front window was: not over the
-		// user's window.
+		// Leave other apps above this one in place.
 		wins := appWindows(pid)
 		if len(wins) == 0 || wins[0] == win {
 			return nil
