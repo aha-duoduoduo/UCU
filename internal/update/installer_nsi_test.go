@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Guards the two 0.4.2 audit findings in packaging/windows/installer.nsi:
+// Guards the Windows upgrade and rollback:
 //  1. Upgrading from 0.4.1 must stop the running daemon using the newly staged bin\ucu.exe
 //     (the installed 0.4.1 binary ignores ucu.lock and exits 0 even if the daemon stays stuck).
 //  2. Every Rename during the in-place swap must jump directly to swap_rollback via IfErrors
@@ -40,6 +40,27 @@ func TestWindowsInstallerStopAndSwapRollback(t *testing.T) {
 			t.Fatalf("missing swap_rollback label in install section (swapStart=%d rollbackStart=%d)", swapStart, rollbackStart)
 		}
 		swapBlock := install[swapStart:rollbackStart]
+		_, macro, found := strings.Cut(src, "\n!macro MoveAwayInstall ")
+		body, _, closed := strings.Cut(macro, "\n!macroend")
+		if !found || !closed || !strings.Contains(body, `Rename "${FILE}" "$0"`) {
+			t.Fatal("missing backup of the installed executable")
+		}
+		for _, call := range []string{
+			`!insertmacro MoveAwayInstall "$INSTDIR\bin\ucu.exe" $R0`,
+			`!insertmacro MoveAwayInstall "$INSTDIR\UCU.exe" $R1`,
+		} {
+			found := false
+			for line := range strings.SplitSeq(swapBlock, "\n") {
+				if strings.TrimSpace(line) == call {
+					found = true
+					swapBlock = strings.Replace(swapBlock, line, body, 1)
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("missing executable backup: %s", call)
+			}
+		}
 		if strings.Contains(swapBlock, "${IfNot} ${Errors}") {
 			t.Fatal("swap block chains ${IfNot} ${Errors}, which clears NSIS's error flag after the first check")
 		}
@@ -59,8 +80,8 @@ func TestWindowsInstallerStopAndSwapRollback(t *testing.T) {
 				t.Fatalf("line %q is followed by %q, want %q", trimmed, next, "IfErrors swap_rollback")
 			}
 		}
-		if renames < 6 {
-			t.Fatalf("expected at least 6 Rename steps (2 backups + 4 placements), found %d", renames)
+		if renames < 8 {
+			t.Fatalf("expected at least 8 Rename steps (4 backups + 4 placements), found %d", renames)
 		}
 	})
 }
