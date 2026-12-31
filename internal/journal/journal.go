@@ -239,7 +239,7 @@ var (
 // Quotes can occur within an address, so a space ends it.
 var addresses = regexp.MustCompile(`[^\s@:"'<>]*:[^\s@]+@\S+|([a-zA-Z][a-zA-Z0-9+.-]*:)?//\S+` +
 	`|(?:[\pL\pN._-]+\.[\pL\pN_-]+|(?i:localhost)|\[[\da-fA-F:.]+\])(?::\d+)?(?:/[^\s?#]*)?[?#]\S+` +
-	`|[\pL\pN_-]+(?::\d+|/)[^\s?#]*[?#]\S+|[^\s?#]*\?[^\s#]*=\S*`)
+	`|[\pL\pN_-]+(?::\d+|/)[^\s?#]*[?#]\S+|[^\s?#]*[?#][^\s#]*=\S*`)
 
 func cleanAddresses(s string) string {
 	if !strings.ContainsAny(s, "?#@") {

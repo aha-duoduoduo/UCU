@@ -100,6 +100,8 @@ func TestTabAddressesInLog(t *testing.T) {
 		{"browser_read", "tab", "localhost:3000/callback?code=private", "localhost:3000/callback", true},
 		{"browser_read", "tab", "/callback?code=private", "/callback", true},
 		{"browser_read", "tab", "callback?code=private", "callback", true},
+		{"browser_read", "tab", "/callback#access_token=private", "/callback", true},
+		{"browser_read", "tab", "callback#access_token=private", "callback", true},
 		{"browser_read", "tab", "other.example/cb#private", "other.example/cb", true},
 		{"browser_read", "tab", "Ready? Check #2", "Ready? Check #2", true},
 	} {
