@@ -36,16 +36,16 @@ func New(dir, current string) *Updater {
 	return u
 }
 
-// settleManual drops what Manual asked of the user once they have done it, as seen at start:
-// the old app is back in its place (target) with no copy beside it, and the version that did
-// not start is not tried again; or target can be replaced now, as after moving it.
+// Reinstalling the app can leave the recovery copy beside it. Only Install removes that copy.
 func (u *Updater) settleManual(target string) {
 	v, reason := u.manualRecord()
 	if reason == "" || target == recoveryCopy(target) {
 		return
 	}
 	if _, err := os.Lstat(recoveryCopy(target)); !os.IsNotExist(err) {
-		return
+		if err != nil || reason != "recovery" || !u.runningAt(target) {
+			return
+		}
 	}
 	switch reason {
 	case "recovery":

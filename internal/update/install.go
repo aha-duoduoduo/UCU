@@ -27,6 +27,11 @@ var errChecking = errors.New("a check for updates is running; the install is tri
 // ErrRolledBack means the original app is back in place and its bundled files can be read again.
 var ErrRolledBack = errors.New("the old version is back")
 
+func (u *Updater) runningAt(target string) bool {
+	exe, err := os.Stat(filepath.Join(target, "Contents", "MacOS", "ucu"))
+	return err == nil && u.running != nil && os.SameFile(exe, u.running)
+}
+
 // Install puts the downloaded app in place of target (the running UCU.app) and calls start,
 // which hands over to the new app, of that version, and fails if it does not take over in
 // time. A check going on may replace the downloaded app: wait has Install wait for it, as
@@ -57,8 +62,7 @@ func (u *Updater) Install(target string, wait bool, start func(version string) e
 	}
 	if _, err := os.Lstat(beside); err == nil {
 		// The original process can still be running from beside after an unsuccessful swap back.
-		exe, err := os.Stat(filepath.Join(target, "Contents", "MacOS", "ucu"))
-		if err != nil || u.running == nil || !os.SameFile(exe, u.running) {
+		if !u.runningAt(target) {
 			keepRecovery()
 			return fmt.Errorf("the running app is not at %s; kept %s", target, beside)
 		}

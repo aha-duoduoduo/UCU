@@ -443,3 +443,30 @@ func TestSlowUpdateCanStillUpgrade(t *testing.T) {
 		t.Fatal("the release that eventually started would never update again")
 	}
 }
+
+func TestReinstallResumesAutomaticUpdates(t *testing.T) {
+	for _, version := range []string{"0.1.0", "9.9.8"} {
+		t.Run(version, func(t *testing.T) {
+			u := ready(t)
+			u.requireManual("9.9.7", "recovery")
+			dir := t.TempDir()
+			old := fakeApp(t, dir, identity.BundleID, u.current, "old")
+			if err := os.Rename(old, recoveryCopy(old)); err != nil {
+				t.Fatal(err)
+			}
+			target := fakeApp(t, dir, identity.BundleID, version, "reinstalled")
+			again := newDarwin(u.dir, version, u.feed, u.verify)
+			again.running, _ = os.Stat(filepath.Join(target, "Contents", "MacOS", "ucu"))
+			again.settleManual(target)
+			if again.Manual() != "" || again.Ready() != "9.9.9" {
+				t.Fatalf("blocked after reinstall: prompt %q, ready %q", again.Manual(), again.Ready())
+			}
+			if marker(t, recoveryCopy(target)) != "old" {
+				t.Fatal("removed the recovery copy before installing")
+			}
+			if err := again.Install(target, false, func(string) error { return nil }); err != nil || marker(t, target) != "new" {
+				t.Fatalf("automatic update after reinstall: %v", err)
+			}
+		})
+	}
+}
