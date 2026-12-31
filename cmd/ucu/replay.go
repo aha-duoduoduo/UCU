@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -100,7 +101,8 @@ func replay(args []string) int {
 		return 1
 	}
 	// The daemon takes old keys out as it starts: read before that, the steps have them still.
-	var c daemon.Client
+	session := "replay-" + rand.Text()
+	c := daemon.Client{Holds: true, Command: true}
 	defer c.Close()
 	if _, err := c.Do(daemon.Request{Op: "hello"}); err != nil {
 		fmt.Fprintln(os.Stderr, "ucu:", err)
@@ -150,7 +152,7 @@ func replay(args []string) int {
 			fmt.Printf("%3d %-14s %s\n", s.N, tool, b)
 			continue
 		}
-		r, err := c.Call(context.Background(), "replay", control.ReplayClient, tool, b)
+		r, err := c.Call(context.Background(), session, control.ReplayClient, tool, b)
 		if err != nil {
 			r = engine.Result{Text: err.Error(), IsError: true, Unsent: r.Unsent}
 		}

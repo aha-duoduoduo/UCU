@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -168,9 +169,11 @@ func call(args []string) int {
 	var c daemon.Client
 	// Commands Claude Code runs carry its conversation, whatever runs in between (node, a script).
 	if id := os.Getenv("CLAUDE_CODE_SESSION_ID"); id != "" && os.Getenv("CLAUDECODE") != "" {
-		if session == "" {
-			session = "claude-code-" + id
+		conversation := "claude-code-" + url.PathEscape(id)
+		if session != "" {
+			conversation += "/" + url.PathEscape(session)
 		}
+		session = conversation
 		if client == "" {
 			client = "claude-code"
 		}

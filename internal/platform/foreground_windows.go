@@ -505,6 +505,10 @@ func IsDesktopShell(pid int) bool {
 	return isExplorer(pid) || strings.EqualFold(filepath.Base(processPath(pid)), "ShellExperienceHost.exe")
 }
 
+func commandName(pid int) string {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(processPath(pid))), ".exe")
+}
+
 // ClientName names the program a command-line call came from, starting at pid and
 // skipping shells; empty when unknown.
 func ClientName(pid int) string {

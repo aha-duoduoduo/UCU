@@ -24,10 +24,8 @@ import (
 // needed. Calls from several goroutines share the connection and run side by side in
 // the daemon; each response finds its call by the request's number.
 type Client struct {
-	// Holds: this client carries its sessions for their whole life (an MCP server), so the
-	// daemon ends them when the connection closes.
-	Holds   bool
-	Command bool // the calling program owns the session across command-line invocations
+	Holds   bool // the connection owns the session (MCP or replay)
+	Command bool // command-line sessions leave opened tabs in place
 	// ImageFormats: set by callers that inspect returned image bytes (PNG vs JPEG) instead
 	// of assuming every screenshot is PNG.
 	ImageFormats bool

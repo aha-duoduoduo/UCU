@@ -24,8 +24,8 @@ type connection struct {
 	dec     *json.Decoder
 	writing sync.Mutex // one message at a time
 	enc     *json.Encoder
-	agent   bool            // it has called a tool
-	held    map[string]bool // sessions that end with it
+	agent   bool                    // it has called a tool
+	held    map[string]func(string) // sessions that end with it
 
 	// gone ends ctx when the client goes: the calls it leaves running stop waiting for the
 	// user. A call it cancels stops the same way.
@@ -48,7 +48,7 @@ func (d *daemon) serve(conn net.Conn) {
 	d.connections.Store(conn, true)
 	defer d.connections.Delete(conn)
 	defer conn.Close()
-	c := &connection{d: d, conn: conn, dec: json.NewDecoder(conn), enc: json.NewEncoder(conn), held: map[string]bool{},
+	c := &connection{d: d, conn: conn, dec: json.NewDecoder(conn), enc: json.NewEncoder(conn), held: map[string]func(string){},
 		calls: map[uint64]context.CancelFunc{}}
 	c.ctx, c.gone = context.WithCancel(context.Background())
 	defer c.end()
@@ -101,7 +101,10 @@ func (c *connection) call(req Request) {
 	ctx, stop := context.WithCancel(c.ctx)
 	var finishCommand func()
 	if req.Holds {
-		c.held[req.Session] = true
+		c.held[req.Session] = c.d.eng.EndSession
+		if req.Command {
+			c.held[req.Session] = c.d.eng.EndCommandSession
+		}
 	} else if req.Command {
 		parent, called := processInfo(pid)
 		req.Session, finishCommand = c.d.commandCall(parent, called, req.Session, stop)
@@ -136,8 +139,8 @@ func (c *connection) end() {
 		c.d.agents.Add(-1)
 		c.d.touch() // idle from when the last agent left
 	}
-	for session := range c.held {
-		go c.d.eng.EndSession(session)
+	for session, end := range c.held {
+		go end(session)
 	}
 }
 
@@ -240,7 +243,7 @@ func runTool(ctx context.Context, eng *engine.Engine, req Request) (r engine.Res
 			r = engine.Result{Text: fmt.Sprintf("UCU failed inside %s (%v); the call may have partly run, so check the app's state before retrying.", req.Tool, p), IsError: true}
 		}
 	}()
-	return eng.For(ctx, req.Holds).WithImageFormats(req.ImageFormats).Call(req.Session, req.Client, req.Tool, req.Args)
+	return eng.For(ctx, req.Holds && !req.Command).WithImageFormats(req.ImageFormats).Call(req.Session, req.Client, req.Tool, req.Args)
 }
 
 // peerPID is the process at the other end of a unix socket.

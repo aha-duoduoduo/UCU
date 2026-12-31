@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"sync"
 	"time"
+
+	"ucu/internal/platform"
 )
 
 type commandSession struct {
@@ -14,13 +16,20 @@ type commandSession struct {
 	calls sync.WaitGroup
 }
 
-// A command's connection lasts one call. Its parent's start time distinguishes
-// successive programs even when the system hands out the same PID again.
+// Check the start time at each hop: a short-lived shell's PID may already belong to a new process.
 func (d *daemon) commandCall(parent int, called int64, name string, stop context.CancelFunc) (string, func()) {
-	_, started := processInfo(parent)
-	if parent <= 1 || started == 0 || started > called {
-		id := "cli-" + rand.Text()
-		return id, func() { d.eng.EndCommandSession(id) }
+	var started int64
+	for {
+		var next int
+		next, started = processInfo(parent)
+		if parent <= 1 || started == 0 || started > called {
+			id := "cli-" + rand.Text()
+			return id, func() { d.eng.EndCommandSession(id) }
+		}
+		if !platform.CommandWrapper(parent) {
+			break
+		}
+		parent, called = next, started
 	}
 	id := fmt.Sprintf("cli-%d-%d-%s", parent, started, url.PathEscape(name))
 	d.commandMu.Lock()

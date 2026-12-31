@@ -189,7 +189,7 @@ Windows 上，窗口位置和尺寸以屏幕的物理像素为单位，常用快
 
 环境变量：`UCU_CURSOR=0` 关闭虚拟光标；`UCU_SESSION` 设置命令行调用使用的光标身份；`UCU_CLIENT` 设置命令行调用在授权面板上显示的名称（默认取调用它的程序名；从 Claude Code 调用时显示 Claude Code）；`UCU_HOME` 使用独立的守护进程和设置（测试用）；`UCU_DEBUG=1` 在守护进程日志里记录每一步的耗时。
 
-从命令行调用时，“允许本次会话”只在发起调用的程序运行期间有效。即使光标同名，另一个程序也需要单独获得许可。Claude Code 里的调用仍按对话区分。程序退出时，已经打开的网页会保留。
+从命令行调用时，“允许本次会话”只在发起调用的程序运行期间有效。程序借助临时命令解释器连续调用时沿用同一次授权。每次执行脚本文件、回放录制都有独立的会话。即使光标同名，另一个程序也需要单独获得许可，Claude Code 里的调用仍按对话区分。程序退出时，已经打开的网页会保留。
 
 在 Mac 上设置开机启动：把后台进程写成启动任务 `~/Library/LaunchAgents/<包标识>.plist`，运行 `/Applications/UCU.app/Contents/MacOS/ucu daemon`，环境变量 `UCU_RESIDENT=1`（常驻菜单栏），`RunAtLoad` 打开，`KeepAlive` 只在异常退出时重启（`SuccessfulExit` 为 false：崩溃后会被拉起，从菜单栏退出后不会）。不用登录项：被当作 App 打开时，每次都会显示窗口。取消：`launchctl bootout gui/$(id -u)/<包标识>`，再删除这个文件。
 

@@ -13,7 +13,11 @@ extern ucu_rect_t ucu_guide_dock_frame_c(double sx, double sy, double sw, double
 */
 import "C"
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"golang.org/x/sys/unix"
+)
 
 // Prompt shows a panel that never takes keyboard focus and waits for a button; it
 // returns the button index, or -1 when timeout seconds pass first or it is dismissed.
@@ -59,6 +63,14 @@ func SetPauseShortcut(spec string) {
 	c, free := cstr(spec)
 	defer free()
 	C.ucu_hotkey_set(c)
+}
+
+func commandName(pid int) string {
+	p, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil || p == nil {
+		return ""
+	}
+	return unix.ByteSliceToString(p.Proc.P_comm[:])
 }
 
 // ClientName names the program a command-line call came from, starting at pid and

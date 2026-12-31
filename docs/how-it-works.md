@@ -4,7 +4,7 @@ English | [简体中文](how-it-works.zh-CN.md)
 
 Mac and Windows share the tools, approvals and one daemon per user. Agents start `ucu mcp`. The command line can use `ucu call` and `ucu script`. On Windows, `UCU.exe` runs the daemon and `bin\ucu.exe` connects agents. See [Windows](windows.md) for the system tray, window reading and input (in Chinese).
 
-Command line approvals for a session and its call state expire when the calling program exits. The daemon identifies the parent of the connected command by process ID and start time. Commands run by Claude Code keep the conversation’s session. Pages opened from the command line stay open.
+Command line approvals for a session and its call state expire when the calling program exits. The daemon skips one-shot shells and command wrappers in the parent chain and identifies the caller by process ID and start time. Each script file invocation has its own session. Each replay loses its approvals when its connection closes. Claude Code commands keep their conversation identity even with a named cursor. Pages opened from the command line stay open.
 
 The diagram and system techniques below describe the Mac. Its daemon runs as UCU.app, which holds the macOS permissions.
 

@@ -49,10 +49,9 @@ type Request struct {
 	// Seq numbers the requests of a connection; tool calls run side by side and each
 	// response carries the number of its request.
 	Seq uint64 `json:"seq,omitempty"`
-	// Holds: the connection carries the session for the session's whole life (an MCP
-	// server), so the session ends when the connection closes.
+	// Replay uses both flags: it lasts one connection and leaves opened tabs in place.
 	Holds   bool `json:"holds,omitempty"`
-	Command bool `json:"command,omitempty"` // call or script, outside a Claude Code conversation
+	Command bool `json:"command,omitempty"`
 	// ImageFormats: the client detects returned image formats (PNG vs JPEG) instead of
 	// labeling every screenshot as PNG. Clients that omit it always receive PNG.
 	ImageFormats bool `json:"imageFormats,omitempty"`
