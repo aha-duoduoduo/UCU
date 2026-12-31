@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -64,8 +65,8 @@ func (j *Journal) Add(e Entry) {
 	_, _ = f.Write(append(b, '\n'))
 }
 
-// Redact keeps the arguments that say where and how an agent acted, without the text it
-// typed or wrote, at any depth (a batch holds its steps' arguments).
+// Redact sees the original request even when a tool rejects it. An unrecognized
+// argument or a value of the wrong type can still be the text meant for a field.
 func Redact(raw json.RawMessage) map[string]any {
 	var args map[string]any
 	if json.Unmarshal(raw, &args) != nil {
@@ -75,30 +76,71 @@ func Redact(raw json.RawMessage) map[string]any {
 	return args
 }
 
-func redact(v any) {
-	switch v := v.(type) {
-	case []any:
-		for _, x := range v {
-			redact(x)
+func redact(args map[string]any) {
+	for k, v := range args {
+		args[k] = loggedArg(strings.ToLower(k), v)
+	}
+}
+
+func loggedArg(name string, value any) any {
+	switch v := value.(type) {
+	case string:
+		switch name {
+		case "key":
+			return Keys(v)
+		case "url", "site":
+			return cleanURL(v)
+		case "element", "from_element", "to_element", "tab_id", "scope", "limit", "max_chars":
+			if _, err := strconv.Atoi(v); err == nil {
+				return v
+			}
+		case "app", "window", "to_app", "to_window", "browser", "tab", "tool", "action", "direction",
+			"role", "path", "mode", "button", "modifiers", "want", "screenshot_format":
+			return cleanAddresses(v)
 		}
-	case map[string]any:
-		for k, x := range v {
-			s, isText := x.(string)
-			name := strings.ToLower(k) // the tools read their arguments in any case
-			switch {
-			case isText && name == "key":
-				v[k] = Keys(s)
-			case isText && (name == "text" || name == "value" || name == "message" || name == "code"):
-				v[k] = typedChars(len([]rune(s)))
-			case isText && (name == "url" || name == "site"):
-				v[k] = cleanURL(s)
-			case isText:
-				v[k] = cleanAddresses(s)
-			default:
-				redact(x)
+		return typedChars(len([]rune(v)))
+	case float64:
+		switch name {
+		case "element", "from_element", "to_element", "tab_id", "tab", "display", "to_display", "scope", "id", "ref", "nth",
+			"x", "y", "from_x", "from_y", "to_x", "to_y", "dx", "dy", "width", "height",
+			"amount", "pages", "count", "hold", "seconds", "limit", "max_chars", "timeout", "screenshot_quality":
+			return v
+		}
+	case bool:
+		switch name {
+		case "screenshot", "ocr", "overview", "annotate", "allow_focus_change", "foreground", "jitter",
+			"active", "new_tab", "full", "force", "submit", "gone", "any", "all", "read", "quick":
+			return v
+		}
+	case []any:
+		if name == "zoom" && len(v) == 4 {
+			for _, coord := range v {
+				if _, ok := coord.(float64); !ok {
+					return "<omitted>"
+				}
+			}
+			return v
+		}
+		if name != "steps" {
+			return fmt.Sprintf("<%d items>", len(v))
+		}
+		for i, step := range v {
+			if fields, ok := step.(map[string]any); ok {
+				redact(fields)
+			} else {
+				v[i] = "<omitted>"
 			}
 		}
+		return v
+	case map[string]any:
+		if name == "args" || name == "aim" {
+			redact(v)
+			return v
+		}
+	case nil:
+		return nil
 	}
+	return "<omitted>"
 }
 
 // Keys is a sequence of keys without the characters it types, as a password may be sent one key

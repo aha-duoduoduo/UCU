@@ -430,10 +430,10 @@ func (e *Engine) webFind(session string, a webFindArgs) Result {
 		} else {
 			fmt.Fprintf(&b, "No matches in %d page lines.\n", found.TotalLines)
 		}
-		return Result{Text: b.String()}
+	} else {
+		fmt.Fprintf(&b, "Matched %d of %d lines (showing %d; pass [number] as element):\n%s\n", found.Matches, found.TotalLines, found.Shown, found.Text)
 	}
-	fmt.Fprintf(&b, "Matched %d of %d lines (showing %d; pass [number] as element):\n%s\n", found.Matches, found.TotalLines, found.Shown, found.Text)
-	return Result{Text: b.String()}
+	return Result{Text: b.String(), log: fmt.Sprintf("Tab %d: %d matching lines", at.TabID, found.Matches)}
 }
 
 // webAction is what webAct does in a tab, as far as its confirmation and the cursor go.

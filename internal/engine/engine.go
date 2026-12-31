@@ -253,7 +253,8 @@ func (e *Engine) Call(session, client, tool string, args json.RawMessage) (r Res
 	}
 	start := time.Now()
 	defer func() {
-		if spec.writes == "text" || spec.writes == "value" {
+		failedSearch := r.IsError && (spec.Name == "find" || spec.Name == "browser_find")
+		if spec.writes == "text" || spec.writes == "value" || spec.Name == "wait_for" || failedSearch {
 			r.log = writeSummary(tool, r)
 		}
 		gist := r.log

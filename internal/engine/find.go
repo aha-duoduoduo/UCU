@@ -138,12 +138,14 @@ func (e *Engine) find(session string, a findArgs) Result {
 			found = append(found, match{})
 		}
 	}
+	summary := fmt.Sprintf("Matches shown: %d", min(len(found), limit))
 	if unread != nil {
+		summary = "No matching elements, screenshot unreadable"
 		fmt.Fprintf(&b, "No element matches, and text in the window's picture could not be read (%v), so it may be there all the same.\n", unread)
 	} else if len(found) == 0 {
 		b.WriteString("No match. Check the spelling, try a shorter fragment, scroll if it may be further down a list, or read the window with get_app_state.\n")
 	}
-	return Result{Text: b.String()}
+	return Result{Text: b.String(), log: summary}
 }
 
 func describeQuery(text, role string) string {
