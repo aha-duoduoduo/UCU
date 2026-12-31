@@ -146,6 +146,7 @@ func windowCalled(title string, byPart bool, allowed func(platform.App) bool) (p
 	for _, app := range apps {
 		if allowed(app) {
 			if wins, err := windowsOf(app.PID); err == nil {
+				slices.SortFunc(wins, func(a, b platform.Window) int { return a.Order - b.Order })
 				all[app.PID] = wins
 			}
 		}

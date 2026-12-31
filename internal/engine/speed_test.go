@@ -25,7 +25,7 @@ func TestWindowTitleAsApp(t *testing.T) {
 		return map[int][]platform.Window{
 			10: {win(1, "Invoices 2026"), win(2, "Invoices")},
 			20: {win(3, "Invoices – Mail"), win(4, "Draft")},
-			30: {win(5, "Draft")},
+			30: {win(5, "Draft"), {ID: 8, Title: "Reports", W: 400, H: 300, Alpha: 1, Order: 2}, win(9, "Reports")},
 			40: {{ID: 6, Title: "Hidden helper", W: 1, H: 1, Alpha: 1}},
 			50: {win(7, "Private")},
 		}[pid], nil
@@ -41,6 +41,7 @@ func TestWindowTitleAsApp(t *testing.T) {
 		{"Invoices – M", false, 0, 0}, // no action goes by a part
 		{"Invoice", true, 0, 0},       // two apps
 		{"Draft", true, 0, 0},
+		{"Reports", false, 30, 9},
 		{"Hidden helper", true, 0, 0},
 		{"Nothing", true, 0, 0}, {"Private", true, 0, 0},
 	} {

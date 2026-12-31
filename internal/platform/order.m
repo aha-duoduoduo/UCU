@@ -46,8 +46,8 @@ static NSArray<NSNumber *> *ucu_front_to_back(NSArray<NSNumber *> *desktops) {
 
 NSArray<NSNumber *> *ucu_windows_front_to_back(void) { return ucu_front_to_back(nil); }
 
-// The app's windows before this one among those on the desktops that show now, or on its own
-// desktop when that does not show; what is attached to it (a sheet) does not count. -1 when
+// The app's documents and dialogs before this one on the desktops that show now, or on its own
+// desktop when that does not show. A sheet attached to it does not count. -1 when
 // the window is on no desktop: minimized, or its app is hidden.
 int ucu_windows_before(int pid, uint32_t wid, uint32_t *before, int max) {
     UCU_POOL;
@@ -61,7 +61,7 @@ int ucu_windows_before(int pid, uint32_t wid, uint32_t *before, int max) {
     for (NSNumber *other in [ids subarrayWithRange:NSMakeRange(0, at)]) {
         uint32_t one = other.unsignedIntValue;
         NSDictionary *info = ucu_window_info(one);
-        if ([info[(id)kCGWindowOwnerPID] intValue] != pid) continue;
+        if ([info[(id)kCGWindowOwnerPID] intValue] != pid || !ucu_normal_window(one)) continue;
         uint32_t holder = one;
         while (holder && holder != wid) holder = ucu_parent_window(holder);
         if (!holder && n < max) before[n++] = one;
