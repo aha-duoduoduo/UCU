@@ -350,25 +350,58 @@ const CoverWatchCommand = "cover-watch"
 
 // startCoverWatch starts the process that locks the screen should this one end while the
 // cover is up: the computer would be left unlocked with everything showing.
-func startCoverWatch() (done func(), err error) {
+func startCoverWatch() (func(), error) {
 	exe, err := fileutil.Executable()
 	if err != nil {
 		return nil, err
 	}
-	out, in, err := os.Pipe()
+	start := func() (*os.File, <-chan error, error) {
+		out, in, err := os.Pipe()
+		if err != nil {
+			return nil, nil, err
+		}
+		cmd, err := platform.StartApart(out, exe, CoverWatchCommand)
+		_ = out.Close()
+		if err != nil {
+			_ = in.Close()
+			return nil, nil, fmt.Errorf("starting the cover's watch: %w", err)
+		}
+		exited := make(chan error, 1)
+		go func() { exited <- cmd.Wait() }()
+		return in, exited, nil
+	}
+	in, exited, err := start()
 	if err != nil {
 		return nil, err
 	}
-	cmd, err := platform.StartApart(out, exe, CoverWatchCommand)
-	_ = out.Close()
-	if err != nil {
-		_ = in.Close()
-		return nil, fmt.Errorf("starting the cover's watch: %w", err)
-	}
+	stop, finished := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			select {
+			case <-stop:
+				_, _ = io.WriteString(in, "done")
+				_ = in.Close()
+				<-exited
+				return
+			case why := <-exited:
+				_ = in.Close()
+				log.Printf("cover: watch exited unexpectedly: %v", why)
+				in, exited, err = start()
+				if err != nil {
+					log.Printf("cover: %v", err)
+					select {
+					case platform.CoverBroken <- "the cover's watch could not be restarted":
+					default:
+					}
+					return
+				}
+			}
+		}
+	}()
 	return func() {
-		_, _ = io.WriteString(in, "done")
-		_ = in.Close()
-		_ = cmd.Wait()
+		close(stop)
+		<-finished
 	}, nil
 }
 
