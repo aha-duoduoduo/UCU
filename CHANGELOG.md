@@ -2,6 +2,34 @@
 
 Each release's notes, newest first. `scripts/release.sh --publish` uses the section of the version it publishes. The format is described (in Chinese) in [docs/release.md](docs/release.md).
 
+## 0.5.2
+
+On Windows, the UCU window offers this version: click to install it.
+
+- Improved tabs an agent is using: Chrome and tab managers no longer put them to sleep while the agent works, and they can sleep again once it is done.
+- Improved Cover Mode: when it cannot start, the reason shows below its menu item.
+- Fixed a window raised in the background staying behind the app's other windows, and raising one while you type in another window of the same app taking your keyboard.
+- Fixed renaming a file in a save panel in the background.
+- Fixed the Mac locking after an update that happened while Cover Mode was on, and Cover Mode locking when UCU itself typed into a password field.
+- Fixed automatic updates stopping after you reinstalled UCU by hand following a failed update.
+- Fixed "Allow for this session" on command-line calls lasting until UCU quit: it now ends with the program that asked.
+- Fixed closing a page by its title possibly closing another page with the same title, and a window named by its title possibly being the wrong one.
+- Fixed typed text, search text and private parts of web addresses appearing in the action log.
+- Fixed Codex's own computer use not coming back on Windows after its settings folder had moved and UCU was removed.
+
+Windows 版会在 UCU 窗口里提醒这个新版，点一下就能安装。
+
+- 提升了智能体正在用的标签页：智能体用着时，Chrome 和标签管理插件不再让它休眠，用完后照常可以休眠。
+- 提升了遮挡模式：没能打开时，在菜单项下面显示原因。
+- 修复了在后台提起的窗口仍在同一应用其他窗口后面的问题，以及你在同一应用的另一个窗口里打字时，提窗口会抢走键盘的问题。
+- 修复了在后台给存储面板里的文件改名失败的问题。
+- 修复了开着遮挡模式时更新后 Mac 被锁屏的问题，以及 UCU 自己往密码框里输入时遮挡模式误锁屏的问题。
+- 修复了更新失败后你手动重新安装，UCU 不再自动更新的问题。
+- 修复了命令行调用选“允许本次会话”后一直有效到 UCU 退出的问题：现在发起调用的程序结束就失效。
+- 修复了按标题关网页时可能关掉另一个同名网页，以及按标题指定窗口时可能选错的问题。
+- 修复了输入的文字、查找的文字和网址里的私密部分出现在操作记录里的问题。
+- 修复了 Windows 上 Codex 的设置文件夹搬过位置后，卸下 UCU 时 Codex 自带的电脑操作没有恢复的问题。
+
 ## 0.5.1
 
 On Windows, the UCU window offers this version: click to install it.
