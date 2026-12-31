@@ -32,7 +32,9 @@ func TestTwoBrowsers(t *testing.T) {
 	row := func(run string) []string {
 		return regexp.MustCompile(`(?m)^tab (\d+): .*` + run + `\b.*\bin ([^,()]+ \((?:工作|个人)\))`).FindStringSubmatch(call(t, "browser_tabs", map[string]any{}))
 	}
-	eventually(t, "both pages in the list", func() bool { return row("two-first") != nil && row("two-second") != nil })
+	// linkExtension returns as soon as any browser is linked, so the second is still starting. That
+	// took 1 to 2 s, and 3 to 17 s at a lowered priority (2026-12-31): it has as long as the first.
+	within(t, linkTime, "both pages in the list", func() bool { return row("two-first") != nil && row("two-second") != nil })
 	list := call(t, "browser_tabs", map[string]any{})
 	t.Log(list)
 	a, b := row("two-first"), row("two-second")

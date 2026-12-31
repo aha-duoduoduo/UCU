@@ -45,8 +45,11 @@ func tabOf(t *testing.T, host string) int {
 	return n
 }
 
+// linkTime is how long a browser has from its start until its extension reaches the daemon.
+const linkTime = 30 * time.Second
+
 // linkExtension starts a Chrome for Testing with the extension loaded and this build as its
-// native messaging host, on a profile named name, and waits until it reaches the daemon.
+// native messaging host, on a profile named name, and waits until one reaches the daemon.
 // What the user does by hand, the test does through the DevTools it returns.
 func linkExtension(t *testing.T, name string, args ...string) *devtools {
 	t.Helper()
@@ -67,7 +70,7 @@ func linkExtension(t *testing.T, name string, args ...string) *devtools {
 	t.Cleanup(func() { endProcesses(profile); _ = chrome.Wait() })
 
 	// Chrome has to start, the extension's worker to connect, and the host to find the daemon.
-	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(linkTime); time.Now().Before(deadline); {
 		if _, linked := callMaybe(t, "browser_tabs", map[string]any{}); linked {
 			return user
 		}
