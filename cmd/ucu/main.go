@@ -48,7 +48,7 @@ Usage:
 
 Environment:
   UCU_CURSOR=0                 Hide the agent cursor
-  UCU_SESSION=<name>           Cursor identity for CLI calls (default "cli")
+  UCU_SESSION=<name>           Cursor name within the calling program (default "cli")
   UCU_CLIENT=<name>            Client name shown in prompts (default: the calling program)
   UCU_HOME=<dir>               Separate daemon, socket and settings (tests)
 `
@@ -165,6 +165,7 @@ func call(args []string) int {
 		raw = json.RawMessage(args[1])
 	}
 	session, client := os.Getenv("UCU_SESSION"), os.Getenv("UCU_CLIENT")
+	var c daemon.Client
 	// Commands Claude Code runs carry its conversation, whatever runs in between (node, a script).
 	if id := os.Getenv("CLAUDE_CODE_SESSION_ID"); id != "" && os.Getenv("CLAUDECODE") != "" {
 		if session == "" {
@@ -173,6 +174,8 @@ func call(args []string) int {
 		if client == "" {
 			client = "claude-code"
 		}
+	} else {
+		c.Command = true
 	}
 	if session == "" {
 		session = "cli"
@@ -181,7 +184,6 @@ func call(args []string) int {
 	if client == "" {
 		client = platform.ClientName(os.Getppid())
 	}
-	var c daemon.Client
 	c.ImageFormats = true
 	defer c.Close()
 	r, err := c.Call(context.Background(), session, client, args[0], raw)

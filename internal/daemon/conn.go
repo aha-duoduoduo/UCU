@@ -97,13 +97,18 @@ func (c *connection) call(req Request) {
 		c.agent = true
 		c.d.agents.Add(1)
 	}
+	pid := peerPID(c.conn)
+	ctx, stop := context.WithCancel(c.ctx)
+	var finishCommand func()
 	if req.Holds {
 		c.held[req.Session] = true
+	} else if req.Command {
+		parent, called := processInfo(pid)
+		req.Session, finishCommand = c.d.commandCall(parent, called, req.Session, stop)
 	}
-	c.d.ctl.NoteCaller(req.Session, peerPID(c.conn))
+	c.d.ctl.NoteCaller(req.Session, pid)
 	c.d.calls.Add(1)
 	c.d.ctl.CallBegins(req.Session, req.Client)
-	ctx, stop := context.WithCancel(c.ctx)
 	c.mu.Lock()
 	c.calls[req.Seq] = stop
 	c.mu.Unlock()
@@ -115,6 +120,9 @@ func (c *connection) call(req Request) {
 		stop()
 		c.d.calls.Add(-1)
 		c.d.ctl.CallEnds(req.Session)
+		if finishCommand != nil {
+			finishCommand()
+		}
 		c.d.lastCall.Store(time.Now().UnixNano())
 		c.d.touch()
 		_ = c.write(Response{Version: version.Identity(), Seq: req.Seq, Result: &r}) // fails only when the client is gone

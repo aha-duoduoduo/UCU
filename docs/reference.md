@@ -189,6 +189,8 @@ Settings are in `config.json` in the data folder; changes from the menu bar are 
 
 Environment variables: `UCU_CURSOR=0` turns the virtual cursor off; `UCU_SESSION` sets the cursor identity of command line calls; `UCU_CLIENT` sets the name command line calls show on the approval panel (by default the calling program's name; Claude Code when called from Claude Code); `UCU_HOME` uses a separate daemon and settings (for tests); `UCU_DEBUG=1` logs each step's timing in the daemon log.
 
+For command line calls, “Allow for This Session” lasts only while the calling program runs. Another program needs its own approval even if it uses the same cursor name. Claude Code calls stay with their conversation. Pages opened by a script stay open when it exits.
+
 Starting at login on Mac: write a launch agent `~/Library/LaunchAgents/<bundle id>.plist` that runs `/Applications/UCU.app/Contents/MacOS/ucu daemon` with the environment variable `UCU_RESIDENT=1` (stays in the menu bar), `RunAtLoad` on, and `KeepAlive` only after an abnormal exit (`SuccessfulExit` false: restarted after a crash, not after quitting from the menu bar). Not a login item: opened as an app, UCU shows its window each time. To undo: `launchctl bootout gui/$(id -u)/<bundle id>`, then delete the file.
 
 ## Updates

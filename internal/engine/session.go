@@ -11,17 +11,32 @@ import (
 // in its tab group are closed, and its client and the app notes it was shown are forgotten,
 // as is what the user decided for it.
 func (e *Engine) EndSession(session string) {
+	e.endSession(session, true)
+}
+
+// A script may open a page for the user. Only an MCP disconnect closes tabs.
+func (e *Engine) EndCommandSession(session string) {
+	e.endSession(session, false)
+}
+
+func (e *Engine) endSession(session string, disconnect bool) {
 	if e.cursor {
 		platform.OverlayEnd(session)
 	}
 	e.clearSessionHover(session)
-	e.menus.closeOf(session)
+	if disconnect {
+		e.menus.closeOf(session)
+	}
 	e.seenMu.Lock()
 	for _, listings := range e.seen {
 		delete(listings, session)
 	}
 	e.seenMu.Unlock()
-	e.closeSessionTabs(session)
+	if disconnect {
+		e.closeSessionTabs(session)
+	} else {
+		webSessions.Delete(session)
+	}
 	e.webReadMu.Lock()
 	delete(e.webReadTabs, session)
 	e.webReadMu.Unlock()

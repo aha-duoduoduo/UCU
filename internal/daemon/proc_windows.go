@@ -120,6 +120,23 @@ func barred(err error) bool {
 	return errors.Is(err, windows.WSAEINVAL) || errors.Is(err, windows.WSAEACCES)
 }
 
+func processInfo(pid int) (parent int, started int64) {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return 0, 0
+	}
+	defer windows.CloseHandle(h)
+	var info windows.PROCESS_BASIC_INFORMATION
+	if windows.NtQueryInformationProcess(h, windows.ProcessBasicInformation, unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), nil) != nil || info.ExitStatus != windows.STATUS_PENDING {
+		return 0, 0
+	}
+	var start, end, kernel, user windows.Filetime
+	if windows.GetProcessTimes(h, &start, &end, &kernel, &user) != nil {
+		return 0, 0
+	}
+	return int(info.InheritedFromUniqueProcessId), start.Nanoseconds()
+}
+
 // socketPeerPID is the process at the other end of a unix socket (SIO_AF_UNIX_GETPEERPID).
 func socketPeerPID(fd uintptr) int {
 	const sioAFUnixGetPeerPID = 0x58000100

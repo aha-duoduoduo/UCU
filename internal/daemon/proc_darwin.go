@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"ucu/internal/fileutil"
 	"ucu/internal/platform"
 )
@@ -45,6 +47,15 @@ func redirectStd(f *os.File) {
 func startDetached(cmd *exec.Cmd) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return cmd.Start()
+}
+
+func processInfo(pid int) (parent int, started int64) {
+	const zombie = 5 // SZOMB in sys/proc.h
+	p, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil || p == nil || p.Proc.P_stat == zombie {
+		return 0, 0
+	}
+	return int(p.Eproc.Ppid), p.Proc.P_starttime.Nano()
 }
 
 // socketPeerPID is the process at the other end of a unix socket.

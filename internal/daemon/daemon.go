@@ -51,7 +51,8 @@ type Request struct {
 	Seq uint64 `json:"seq,omitempty"`
 	// Holds: the connection carries the session for the session's whole life (an MCP
 	// server), so the session ends when the connection closes.
-	Holds bool `json:"holds,omitempty"`
+	Holds   bool `json:"holds,omitempty"`
+	Command bool `json:"command,omitempty"` // call or script, outside a Claude Code conversation
 	// ImageFormats: the client detects returned image formats (PNG vs JPEG) instead of
 	// labeling every screenshot as PNG. Clients that omit it always receive PNG.
 	ImageFormats bool `json:"imageFormats,omitempty"`
@@ -145,7 +146,9 @@ type daemon struct {
 	last        atomic.Int64 // when a client last did something (Unix nanoseconds)
 	stopping    sync.Once
 	leaving     sync.Once // cover.go
-	connections sync.Map  // the open ones, each a net.Conn
+	commandMu   sync.Mutex
+	commands    map[string]*commandSession
+	connections sync.Map // the open ones, each a net.Conn
 	stopped     atomic.Bool
 }
 
