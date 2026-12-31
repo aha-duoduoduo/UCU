@@ -23,13 +23,13 @@ func DesktopSnapshot() ([]DesktopItem, error) {
 }
 
 // CaptureDisplay returns a PNG of one display (NSScreen order) without ucu's overlay.
-func CaptureDisplay(index, width, height int) ([]byte, error) {
+func CaptureDisplay(index, width, height int, _ func(App) bool) ([]byte, string, error) {
 	var n C.int
 	var cerr *C.char
 	buf := C.ucu_capture_display(C.int(index), C.int(width), C.int(height), &n, &cerr)
 	if buf == nil {
-		return nil, takeError(cerr, "display capture failed")
+		return nil, "", takeError(cerr, "display capture failed")
 	}
 	defer C.free(unsafe.Pointer(buf))
-	return C.GoBytes(unsafe.Pointer(buf), n), nil
+	return C.GoBytes(unsafe.Pointer(buf), n), "", nil
 }

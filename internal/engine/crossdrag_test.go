@@ -154,7 +154,7 @@ func TestCrossDragHonestVerdicts(t *testing.T) {
 	origCapture := crossCaptureDesk
 	t.Cleanup(func() { crossCaptureDesk = origCapture })
 	toDesktop := func(after []byte) Result {
-		crossCaptureDesk = func(int, int, int) ([]byte, error) { return after, nil }
+		crossCaptureDesk = func(int, int, int, func(platform.App) bool) ([]byte, string, error) { return after, "", nil }
 		return e.crossDragReport("s", dragArgs{appArgs: appArgs{Screenshot: &noShot}}, src, target{}, true, 0, NewView(0, 0, 200, 200), srcProbe, nil, beforeImg, nil, "(100,100) on Desktop", 100, 60, 100, 100, p, time.Now())
 	}
 	if res := toDesktop(afterImg); res.changed != nil || res.doubted || !strings.Contains(res.Text, "Result: not certain") {

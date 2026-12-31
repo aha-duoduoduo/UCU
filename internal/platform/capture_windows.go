@@ -3,11 +3,14 @@ package platform
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
 	"math"
+	"os"
 	"slices"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -35,14 +38,14 @@ type bitmapInfoHeader struct {
 // height pixels. A covered window shows its own content: DWM's picture of it, or the
 // window drawing itself where that is unavailable.
 func CaptureWindow(wid uint32, width, height int) ([]byte, error) {
-	img, err := windowPicture(hwnd(wid), width, height)
+	img, err := windowPicture(hwnd(wid), width, height, true)
 	if err != nil {
 		return nil, err
 	}
 	return encodePNG(img)
 }
 
-func windowPicture(h hwnd, width, height int) (*image.NRGBA, error) {
+func windowPicture(h hwnd, width, height int, compose bool) (*image.NRGBA, error) {
 	if !h.valid() {
 		return nil, errors.New("the window is gone")
 	}
@@ -51,6 +54,7 @@ func windowPicture(h hwnd, width, height int) (*image.NRGBA, error) {
 	}
 	if showPages(h) {
 		time.Sleep(400 * time.Millisecond) // the page draws again
+		compose = true
 	}
 	wr, fr := h.rect(), h.frame()
 	ww, wh := wr.Right-wr.Left, wr.Bottom-wr.Top
@@ -60,8 +64,10 @@ func windowPicture(h hwnd, width, height int) (*image.NRGBA, error) {
 	screen, _, _ := procGetDC.Call(0)
 	defer procReleaseDC.Call(0, screen)
 	crop := rect{fr.Left - wr.Left, fr.Top - wr.Top, fr.Right - wr.Left, fr.Bottom - wr.Top}
-	if img, err := composedPicture(screen, h, ww, wh, crop, width, height); err == nil {
-		return img, nil
+	if compose {
+		if img, err := composedPicture(screen, h, ww, wh, crop, width, height); err == nil {
+			return img, nil
+		}
 	}
 	// PrintWindow ended layered windows' processes (Cua's notes), and the window hears of it.
 	// A file dialog is Windows' own: WeChat's, covered since it opened, was black (2026-12-12).
@@ -240,33 +246,38 @@ func EncodeJPEG(pngBytes []byte, quality int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// CaptureDisplay returns a PNG of one display (the primary first) scaled to width x height.
-func CaptureDisplay(index, width, height int) ([]byte, error) {
+// CaptureDisplay returns a PNG of one display (the primary first) scaled to width x height,
+// with a note about missing windows or lost transparency in a composite.
+func CaptureDisplay(index, width, height int, titles func(App) bool) ([]byte, string, error) {
 	screens, err := Screens()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if index < 0 || index >= len(screens) {
-		return nil, errors.New("no such display")
+		return nil, "", errors.New("no such display")
 	}
 	s := screens[index]
-	img, err := screenPicture(rect{int32(s.X), int32(s.Y), int32(s.X + s.W), int32(s.Y + s.H)}, width, height)
+	img, note, err := screenPicture(rect{int32(s.X), int32(s.Y), int32(s.X + s.W), int32(s.Y + s.H)}, width, height, titles)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return encodePNG(img)
+	data, err := encodePNG(img)
+	return data, note, err
 }
 
 // screenPicture is part of the screen, without the cursors, scaled to width x height. Behind
 // the cover, where copies of the screen are black, it is put together from the windows.
-func screenPicture(r rect, width, height int) (img *image.NRGBA, err error) {
+func screenPicture(r rect, width, height int, titles func(App) bool) (img *image.NRGBA, note string, err error) {
 	if coverState.window.Load() == 0 {
 		screen, _, _ := procGetDC.Call(0)
 		defer procReleaseDC.Call(0, screen)
 		withoutCursors(func() { img, err = scaleDC(screen, screen, r, width, height) })
-		return img, err
+		return img, "", err
 	}
 	area := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom))
+	if width <= 0 || height <= 0 {
+		width, height = area.Dx(), area.Dy()
+	}
 	type layer struct {
 		p     image.Image
 		from  image.Point // where on the screen the picture's 0, 0 is
@@ -274,18 +285,58 @@ func screenPicture(r rect, width, height int) (img *image.NRGBA, err error) {
 		solid bool
 	}
 	var layers []layer // the top one first
-	for _, h := range allTopWindows() {
+	var issues []string
+	windows := allTopWindows()
+	placeTaskbars(windows)
+	for _, h := range windows {
 		f := h.frame()
 		at := image.Rect(int(f.Left), int(f.Top), int(f.Right), int(f.Bottom))
 		in := at.Intersect(area)
-		if in.Empty() || !h.visible() || h.cloaked() || h.iconic() || h.exStyle()&wsExTransparent != 0 || // UCU's own, and other overlays
+		if in.Empty() || !h.visible() || h.cloaked() || h.iconic() || h.class() == "SysShadow" ||
+			h.exStyle()&wsExTransparent != 0 && (h.pid() == os.Getpid() || h.class() == "UCUCover") ||
 			slices.ContainsFunc(layers, func(l layer) bool { return l.solid && in.In(l.at) }) {
 			continue
 		}
-		p, from, solid := windowLayer(h, at)
-		if p == nil {
-			debugf("no picture of %s %q for the screen's", h.class(), h.title())
+		invisible, approximate := layerTransparency(h)
+		if invisible {
 			continue
+		}
+		pid, class := h.pid(), h.class()
+		report := func(problem string) {
+			name := fmt.Sprintf("PID %d", pid)
+			if path := processPath(pid); path != "" {
+				name = fileDescription(path)
+			}
+			if titles != nil {
+				if title := h.title(); title != "" && titles(appFor(pid, 0)) {
+					name += fmt.Sprintf(" %q", title)
+				}
+			}
+			box := in.Sub(area.Min)
+			issues = append(issues, fmt.Sprintf("%s: %s (window %d, %s) @%d,%d–%d,%d", problem, name, h, class,
+				box.Min.X*width/area.Dx(), box.Min.Y*height/area.Dy(),
+				(box.Max.X*width-1)/area.Dx(), (box.Max.Y*height-1)/area.Dy()))
+		}
+		p, from, solid, err := windowLayer(h, at)
+		if err != nil {
+			debugf("no picture of %s for the screen: %v", class, err)
+			report("missing window")
+			continue
+		}
+		if !h.visible() {
+			report("window disappeared during capture")
+			continue
+		}
+		if p == nil {
+			continue
+		}
+		const browserOverlay = wsExTransparent | wsExToolWindow | wsExNoRedirection
+		if h.exStyle()&browserOverlay == browserOverlay && h.chromium() {
+			report("browser overlay may appear black while fading")
+			solid = false
+		} else if approximate {
+			report("transparency may be wrong")
+			solid = false
 		}
 		layers = append(layers, layer{p, from, at, solid})
 	}
@@ -294,49 +345,128 @@ func screenPicture(r rect, width, height int) (img *image.NRGBA, err error) {
 	for _, l := range slices.Backward(layers) {
 		draw.Draw(whole, l.p.Bounds().Add(l.from.Sub(area.Min)), l.p, l.p.Bounds().Min, draw.Over)
 	}
-	if width <= 0 || height <= 0 {
-		width, height = area.Dx(), area.Dy()
-	}
 	img = image.NewNRGBA(image.Rect(0, 0, width, height))
 	draw.ApproxBiLinear.Scale(img, img.Rect, whole, whole.Rect, draw.Src, nil)
-	return img, nil
+	return img, strings.Join(issues, "; "), nil
+}
+
+// On Windows 11 the cover strips the taskbar of its topmost status and
+// puts it behind ordinary windows (2026-12-31). Keep full-screen and
+// topmost windows above it, and leave auto-hidden bars in system order.
+func placeTaskbars(windows []hwnd) {
+	for i, bar := range windows {
+		class := bar.class()
+		if (class != "Shell_TrayWnd" && class != "Shell_SecondaryTrayWnd") || !bar.visible() || bar.exStyle()&wsExTopmost != 0 {
+			continue
+		}
+		mon, _, _ := procMonitorFromWindow.Call(uintptr(bar), monitorDefaultToNearest)
+		info := monitorInfo{size: uint32(unsafe.Sizeof(monitorInfo{}))}
+		if ok, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&info))); ok == 0 || info.work == info.monitor {
+			continue
+		}
+		screen := info.monitor
+		pos := i
+		for j := i - 1; j >= 0; j-- {
+			h := windows[j]
+			if !h.visible() || h.iconic() || h.cloaked() {
+				continue
+			}
+			if h.exStyle()&wsExTopmost != 0 {
+				break
+			}
+			f := h.frame()
+			if f.Left <= screen.Left && f.Top <= screen.Top && f.Right >= screen.Right && f.Bottom >= screen.Bottom {
+				break
+			}
+			pos = j
+		}
+		copy(windows[pos+1:i+1], windows[pos:i])
+		windows[pos] = bar
+	}
+}
+
+var procGetLayeredWindowAttributes = user32.NewProc("GetLayeredWindowAttributes")
+
+func layerTransparency(h hwnd) (invisible, approximate bool) {
+	if h.exStyle()&wsExLayered == 0 {
+		return false, false
+	}
+	const alpha = 2
+	var opacity byte
+	var flags uint32
+	if ok, _, _ := procGetLayeredWindowAttributes.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&opacity)), uintptr(unsafe.Pointer(&flags))); ok == 0 {
+		return false, false
+	}
+	return flags&alpha != 0 && opacity == 0, flags&alpha != 0 && opacity < 255
+}
+
+// Only the icon layer needs plain PrintWindow: full content gives the icons an opaque
+// black background, while plain printing loses the taskbar (Windows 11, 2026-12-31).
+func desktopIcons(h hwnd, w, height int) (*image.RGBA, error) {
+	bi := bitmapInfoHeader{width: int32(w), height: -int32(height), planes: 1, bits: 32}
+	bi.size = uint32(unsafe.Sizeof(bi))
+	var bits unsafe.Pointer
+	dib, _, _ := procCreateDIBSection.Call(0, uintptr(unsafe.Pointer(&bi)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
+	if dib == 0 || bits == nil {
+		return nil, errors.New("could not create a bitmap for desktop icons")
+	}
+	defer procDeleteObject.Call(dib)
+	dc, _, _ := procCreateCompatibleDC.Call(0)
+	defer procDeleteDC.Call(dc)
+	old, _, _ := procSelectObject.Call(dc, dib)
+	defer procSelectObject.Call(dc, old)
+	if ok, _, _ := procPrintWindow.Call(uintptr(h), dc, 0); ok == 0 {
+		return nil, errors.New("could not draw desktop icons")
+	}
+	procGdiFlush.Call()
+	m := image.NewRGBA(image.Rect(0, 0, w, height))
+	pix := unsafe.Slice((*byte)(bits), len(m.Pix))
+	for i := 0; i < len(pix); i += 4 {
+		m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]
+	}
+	return m, nil
 }
 
 // windowLayer is a window's picture, where on the screen its 0, 0 is, and whether it hides what
-// is behind the window. What is see-through in it stays so.
-func windowLayer(h hwnd, at image.Rectangle) (p image.Image, from image.Point, solid bool) {
+// is behind the window. A fully transparent layer contributes nothing and has no error.
+func windowLayer(h hwnd, at image.Rectangle) (p image.Image, from image.Point, solid bool, err error) {
+	if h.class() == "WorkerW" && slices.ContainsFunc(enumChildren(h), func(c hwnd) bool { return c.class() == "SHELLDLL_DefView" }) {
+		icons, err := desktopIcons(h, at.Dx(), at.Dy())
+		return icons, at.Min, false, err
+	}
 	if pix, w, ht, err := wgcCapture(h); err == nil {
 		m := image.NewRGBA(image.Rect(0, 0, w, ht))
-		blank, clear := true, 0
+		blank, clear, invisible := true, 0, true
 		for i := 0; i+3 < len(pix) && i+3 < len(m.Pix); i += 4 {
 			m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = pix[i+2], pix[i+1], pix[i], pix[i+3]
+			invisible = invisible && pix[i+3] == 0
 			blank = blank && pix[i]|pix[i+1]|pix[i+2] == 0
 			if pix[i+3] != 255 {
 				clear++
 			}
 		}
-		if blank && clear*2 > w*ht { // nothing to see
-			return nil, from, false
+		if invisible {
+			return nil, from, false, nil
 		}
-		if !blank {
+		if !blank || clear > 0 {
 			from, solid = at.Min, clear*100 < w*ht
 			if wr := h.rect(); w == int(wr.Right-wr.Left) && ht == int(wr.Bottom-wr.Top) { // with the resize borders
 				from = image.Pt(int(wr.Left), int(wr.Top))
 			}
 			if clear == 0 && h.exStyle()&wsExNoRedirection != 0 {
-				return withoutMargins(m), from, false
+				return withoutMargins(m), from, false, nil
 			}
-			return m.SubImage(at.Sub(from)), from, solid
+			return m.SubImage(at.Sub(from)), from, solid, nil
 		}
 	}
-	img, err := windowPicture(h, at.Dx(), at.Dy())
+	img, err := windowPicture(h, at.Dx(), at.Dy(), false)
 	if err != nil {
-		return nil, from, false
+		return nil, from, false, err
 	}
 	if h.exStyle()&wsExNoRedirection != 0 {
-		return withoutMargins(img), at.Min, false
+		return withoutMargins(img), at.Min, false, nil
 	}
-	return img, at.Min, true
+	return img, at.Min, true, nil
 }
 
 // withoutMargins cuts off the black rows and columns around a picture: the see-through margin

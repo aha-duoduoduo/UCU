@@ -519,7 +519,7 @@ var Tools = []ToolSpec{
 			"screenshot_quality": prop("integer", ""),
 		}),
 		Annotations: readOnly,
-		run:         bind(func(e *Engine, _ string, a desktopArgs) Result { return e.getDesktopState(a) }),
+		run:         bind((*Engine).getDesktopState),
 		admitBy:     byScreen,
 	},
 	{

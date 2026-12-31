@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"ucu/internal/control"
 	"ucu/internal/platform"
 )
 
@@ -19,10 +20,23 @@ type desktopArgs struct {
 	ScreenshotQuality int    `json:"screenshot_quality"`
 }
 
+func (e *Engine) screenshotTitles(session string) func(platform.App) bool {
+	return func(app platform.App) bool {
+		if e.ctl == nil {
+			return true
+		}
+		if app.Path == "" {
+			return false
+		}
+		key := appKey(app)
+		return e.ctl.Allowed(session, key) || e.ctl.Allowed(session, control.WindowTitles.ID) && !e.ctl.Denied(key)
+	}
+}
+
 // getDesktopState shows one display plus the desktop's own controls: menu bar status
 // items, Dock items and the front app's menu titles; on Windows the taskbar's buttons and
 // its notification area's icons.
-func (e *Engine) getDesktopState(a desktopArgs) Result {
+func (e *Engine) getDesktopState(session string, a desktopArgs) Result {
 	screens, err := platform.Screens()
 	if err != nil || a.Display < 0 || a.Display >= len(screens) {
 		return errorResult("display must be 0..%d", len(screens)-1)
@@ -47,12 +61,15 @@ func (e *Engine) getDesktopState(a desktopArgs) Result {
 	var r Result
 	shot := false
 	if a.Screenshot == nil || *a.Screenshot {
-		png, err := platform.CaptureDisplay(a.Display, pw, ph)
+		png, note, err := platform.CaptureDisplay(a.Display, pw, ph, e.screenshotTitles(session))
 		if err != nil {
 			fmt.Fprintf(&b, "\nNo screenshot: %v", err)
 		} else {
 			r.Images, shot = [][]byte{e.encodeOutputImage(png, a.ScreenshotFormat, a.ScreenshotQuality)}, true
 			fmt.Fprintf(&b, "\nScreenshot of display %d: %dx%d px; @x,y below are pixels in it (items on other displays have none).", a.Display, pw, ph)
+			if note != "" {
+				fmt.Fprintf(&b, "\nIncomplete screenshot: %s.", note)
+			}
 		}
 	}
 	if !shot {

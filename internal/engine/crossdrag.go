@@ -400,7 +400,7 @@ func (e *Engine) crossDrag(session string, a dragArgs) Result {
 	var beforeDeskPNG []byte
 	if toDesktop {
 		dpw, dph := deskView.PixelSize()
-		beforeDeskPNG, _ = crossCaptureDesk(deskDisplay, dpw, dph)
+		beforeDeskPNG, _, _ = crossCaptureDesk(deskDisplay, dpw, dph, nil)
 	} else {
 		e.menus.touch(dst.app.PID)
 		dstProbe = e.takeProbe(dst, x2, y2, true, true, nil)
@@ -1049,9 +1049,12 @@ func (e *Engine) crossDragReport(
 
 	if toDesktop {
 		dpw, dph := deskView.PixelSize()
-		dstPNG, _ = crossCaptureDesk(deskDisplay, dpw, dph)
+		var note string
+		dstPNG, note, _ = crossCaptureDesk(deskDisplay, dpw, dph, e.screenshotTitles(session))
 		px, py := deskView.ToPixel(x2, y2)
-		if c := comparePictures(beforeDeskPNG, dstPNG, px, py); c.near || c.far {
+		if note != "" {
+			dstLine = "Destination (Desktop): incomplete screenshot: " + note + "."
+		} else if c := comparePictures(beforeDeskPNG, dstPNG, px, py); c.near || c.far {
 			dstPicChanged = true
 			dstLine = fmt.Sprintf("Destination (Desktop): display picture changed near (%d,%d); check the screenshot to confirm whether the item landed.", px, py)
 		} else {

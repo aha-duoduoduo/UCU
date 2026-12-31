@@ -17,7 +17,7 @@ import (
 // markLit sets Lit on the buttons of a taskbar, and reports whether any is in sight.
 func markLit(bar hwnd, items []DesktopItem) (seen bool) {
 	r := bar.rect()
-	img, err := screenPicture(r, 0, 0)
+	img, _, err := screenPicture(r, 0, 0, nil)
 	if err != nil {
 		return false
 	}
