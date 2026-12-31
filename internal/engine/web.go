@@ -248,13 +248,18 @@ func (e *Engine) resolveTabName(session string, tab flexTab, mutating bool) (int
 		known = slices.DeleteFunc(slices.Clone(tabs), locked)
 	}
 	fit := e.tabsNamed(session, known, name)
-	if len(fit) == 0 && len(known) < len(tabs) { // the user is asked for the titles only when nothing else fits
-		titles = e.mayReadTitles(session)
-		if err := e.ended(); err != nil {
-			return 0, err
-		}
-		if titles {
-			fit = e.tabsNamed(session, tabs, name)
+	if len(known) < len(tabs) && (len(fit) == 0 || mutating) {
+		all := e.tabsNamed(session, tabs, name)
+		if len(fit) == 0 || slices.ContainsFunc(all, locked) {
+			titles = e.mayReadTitles(session)
+			if err := e.ended(); err != nil {
+				return 0, err
+			}
+			if titles {
+				fit = all
+			} else if len(fit) > 0 {
+				return 0, errors.New("another site may have a matching tab; specify tab_id")
+			}
 		}
 	}
 	if len(fit) > 1 && mutating {

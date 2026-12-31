@@ -50,6 +50,34 @@ func TestCloseSameTitleAcrossSites(t *testing.T) {
 	t.Errorf("did not close the only tab read: %v", sent()[before:])
 }
 
+func TestCloseSameTitleWithoutTitlePermission(t *testing.T) {
+	e := New(withRules(t, `{"allow":["site:https://shop.example"],"deny":["window_titles"],"confirm_risky":false}`))
+	e.cursor = false
+	sent := fakeExtension(t, e.Browser, func(command string) map[string]any {
+		shop := map[string]any{"tabId": 11, "title": "Orders", "origin": "https://shop.example", "url": "https://shop.example/orders"}
+		switch command {
+		case "tabs":
+			return map[string]any{"tabs": []map[string]any{
+				shop, {"tabId": 12, "title": "Orders", "origin": "https://other.example", "url": "https://other.example/private"},
+			}}
+		case "close":
+			return map[string]any{"closed": true}
+		}
+		return shop
+	})
+	r := e.webClose("s", webCloseArgs{Tab: "Orders"})
+	if !r.IsError || !strings.Contains(r.Text, "tab_id") || strings.Contains(r.Text, "other.example") || strings.Contains(r.Text, "12") {
+		t.Errorf("expected a request for an ID without revealing the other site: %s", r.Text)
+	}
+	for _, cmd := range sent() {
+		if strings.HasPrefix(cmd, "close ") {
+			t.Errorf("closed a tab with an unseen namesake: %s", cmd)
+		}
+	}
+	tells(t, e.webRead("s", webReadArgs{Tab: "Orders"}), false, "Tab 11:")
+	tells(t, e.webClose("s", webCloseArgs{TabID: 11}), false)
+}
+
 func TestTabAddressesInLog(t *testing.T) {
 	e := New(nil)
 	path := filepath.Join(t.TempDir(), "actions.jsonl")
