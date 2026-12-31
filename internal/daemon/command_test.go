@@ -36,28 +36,7 @@ func TestSessionThroughOneShotShells(t *testing.T) {
 			}
 		}
 		cmd := exec.CommandContext(t.Context(), shell, args...)
-		in, err := cmd.StdinPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := cmd.StdoutPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
-			t.Fatal(err)
-		}
-		id, done := d.commandCall(cmd.Process.Pid, time.Now().UnixNano(), "same", func() {})
-		done()
-		_, _ = io.WriteString(in, "end\n")
-		in.Close()
-		if err := cmd.Wait(); err != nil {
-			t.Fatal(err)
-		}
-		return id
+		return shellSession(t, d, cmd)
 	}
 	direct, done := d.commandCall(os.Getpid(), time.Now().UnixNano(), "same", func() {})
 	done()
@@ -69,6 +48,32 @@ func TestSessionThroughOneShotShells(t *testing.T) {
 	if a == b || a == one || b == two {
 		t.Error("separate script runs shared approvals")
 	}
+}
+
+func shellSession(t *testing.T, d *daemon, cmd *exec.Cmd) string {
+	t.Helper()
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bufio.NewReader(out).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	id, done := d.commandCall(cmd.Process.Pid, time.Now().UnixNano(), "same", func() {})
+	done()
+	_, _ = io.WriteString(in, "end\n")
+	in.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func TestCommandSessionEndsWithCaller(t *testing.T) {

@@ -49,6 +49,13 @@ func processArgs(pid int) []string {
 		return nil
 	}
 	line := (*windows.NTUnicodeString)(unsafe.Pointer(&buf[0])).String()
+	// Explorer double-quotes the command as well as the batch path. CommandLineToArgvW
+	// would read the two opening quotes as an empty string and split the path at spaces.
+	if prefix, rest, ok := strings.Cut(line, `""`); ok && strings.HasSuffix(strings.ToLower(strings.TrimSpace(prefix)), "/c") {
+		if inner, ok := strings.CutSuffix(strings.TrimSpace(rest), `"`); ok && commandName(pid) == "cmd" {
+			line = prefix + `"` + inner
+		}
+	}
 	args, err := windows.DecomposeCommandLine(line)
 	if err != nil || len(args) == 0 {
 		return nil
