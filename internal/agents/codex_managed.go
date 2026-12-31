@@ -51,8 +51,32 @@ func (s codexState) save(path string) error {
 	return fileutil.WriteWhole(path, data)
 }
 
-func connectCodex(statePath, configPath, command string) error {
+func codexStateForConfig(statePath, configPath string) (codexState, error) {
 	state, err := readCodexState(statePath)
+	if err != nil || state.Connection == "" || state.Path == configPath || configPath == "" {
+		return state, err
+	}
+	if _, err := os.Stat(state.Path); !os.IsNotExist(err) {
+		return state, err
+	}
+	data, err := readCodexSettings(configPath)
+	if err != nil || data == nil {
+		return state, err
+	}
+	doc, err := readCodexDocument(data)
+	if err != nil {
+		return state, err
+	}
+	owned, err := ownsCodexServer(doc, state.Connection)
+	if err != nil || !owned {
+		return state, err
+	}
+	state.Path = configPath
+	return state, state.save(statePath)
+}
+
+func connectCodex(statePath, configPath, command string) error {
+	state, err := codexStateForConfig(statePath, configPath)
 	if err != nil {
 		return err
 	}
@@ -91,7 +115,7 @@ func connectCodex(statePath, configPath, command string) error {
 }
 
 func reconcileCodex(statePath, configPath string, enabled, desktop bool) error {
-	state, err := readCodexState(statePath)
+	state, err := codexStateForConfig(statePath, configPath)
 	if err != nil {
 		return err
 	}
@@ -199,9 +223,11 @@ func restoreCodex(statePath string, state codexState, uninstall bool) error {
 			if err != nil {
 				return err
 			}
-			serverOwned, err = ownsCodexServer(doc, state.Connection)
-			if err != nil {
-				return err
+			if doc.table(serverKey) != nil {
+				serverOwned, err = ownsCodexServer(doc, state.Connection)
+				if err != nil {
+					return err
+				}
 			}
 		}
 		if serverOwned {
@@ -209,6 +235,8 @@ func restoreCodex(statePath string, state codexState, uninstall bool) error {
 			if err != nil {
 				return err
 			}
+		} else if !uninstall && len(state.Plugins) == 0 {
+			return nil
 		}
 		next, err = restoreCodexPlugins(next, state.Plugins)
 		if err != nil {

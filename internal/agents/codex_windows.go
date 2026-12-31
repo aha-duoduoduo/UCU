@@ -12,6 +12,9 @@ func codexConfig(home string) string {
 	if dir := os.Getenv("CODEX_HOME"); filepath.IsAbs(dir) {
 		return filepath.Join(dir, "config.toml")
 	}
+	if home == "" {
+		return ""
+	}
 	return filepath.Join(home, ".codex", "config.toml")
 }
 
@@ -38,7 +41,8 @@ func ReconcileCodex(enabled bool) error {
 // UninstallCodex restores settings before the installer removes UCU's state.
 func UninstallCodex(ucuHome string) error {
 	statePath := filepath.Join(ucuHome, "codex-integration.json")
-	state, err := readCodexState(statePath)
+	home, _ := os.UserHomeDir()
+	state, err := codexStateForConfig(statePath, codexConfig(home))
 	if err != nil {
 		return err
 	}

@@ -360,3 +360,36 @@ func TestCodexUninstallPreservesUserReplacedServer(t *testing.T) {
 		}
 	})
 }
+
+func TestCodexUninstallAfterMove(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "state.json")
+	path := filepath.Join(dir, "old", "config.toml")
+	moved := filepath.Join(dir, "new", "config.toml")
+	original := "[plugins.\"" + desktopPlugin + "\"]\nenabled = true\n"
+	if err := writeCodexSettings(path, nil, []byte(original)); err != nil {
+		t.Fatal(err)
+	}
+	if err := connectCodex(statePath, path, "ucu.exe"); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcileCodex(statePath, path, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Dir(path), filepath.Dir(moved)); err != nil {
+		t.Fatal(err)
+	}
+	if err := reconcileCodex(statePath, moved, true, true); err != nil {
+		t.Fatal(err)
+	}
+	state, err := readCodexState(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreCodex(statePath, state, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(moved); err != nil || string(got) != original {
+		t.Fatalf("settings after uninstall: %q, %v", got, err)
+	}
+}
