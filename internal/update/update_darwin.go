@@ -127,7 +127,7 @@ func (u *Updater) Manual() string {
 	if v == "" {
 		return ""
 	}
-	if version, reason := u.manualRecord(); version == v {
+	if version, reason := u.manualRecord(); version == v || reason == "recovery" && version != u.current {
 		return reason
 	}
 	return ""

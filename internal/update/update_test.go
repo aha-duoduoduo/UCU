@@ -166,8 +166,8 @@ func TestInstall(t *testing.T) {
 			during = marker(t, target)
 			return errors.New("no answer")
 		})
-		if err == nil {
-			t.Fatal("Install succeeded")
+		if !errors.Is(err, ErrRolledBack) {
+			t.Fatalf("rollback was not reported: %v", err)
 		}
 		if during != "new" {
 			t.Fatalf("start ran with %q in place, want new", during)
@@ -218,7 +218,7 @@ func TestInstallPreservesRecoveryCopy(t *testing.T) {
 		}
 		return errors.New("no answer")
 	})
-	if err == nil || !strings.Contains(err.Error(), "no answer") || !strings.Contains(err.Error(), beside) || strings.Contains(err.Error(), "is back") {
+	if err == nil || errors.Is(err, ErrRolledBack) || !strings.Contains(err.Error(), "no answer") || !strings.Contains(err.Error(), beside) || strings.Contains(err.Error(), "is back") {
 		t.Errorf("misleading rollback: %v", err)
 	}
 	if err := os.Rename(target+".broken", target); err != nil {
@@ -402,5 +402,44 @@ func TestCheckAndInstallDoNotMix(t *testing.T) {
 	u.opMu.Unlock()
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRecoveryKeepsUntriedUpdate(t *testing.T) {
+	u := ready(t)
+	target := fakeApp(t, t.TempDir(), identity.BundleID, "9.9.8", "failed")
+	beside := recoveryCopy(target)
+	old := fakeApp(t, t.TempDir(), identity.BundleID, u.current, "old")
+	if err := os.Rename(old, beside); err != nil {
+		t.Fatal(err)
+	}
+	u.running, _ = os.Stat(filepath.Join(beside, "Contents", "MacOS", "ucu"))
+	u.requireManual("9.9.8", "recovery")
+	if u.Manual() != "recovery" {
+		t.Error("downloading a later version hid the recovery prompt")
+	}
+	if err := u.Install(target, true, func(string) error {
+		t.Fatal("started an update from the recovery copy")
+		return nil
+	}); err == nil {
+		t.Fatal("replaced the recovery copy")
+	}
+	if err := os.RemoveAll(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(beside, target); err != nil {
+		t.Fatal(err)
+	}
+	u.settleManual(target)
+	if u.Ready() != "9.9.9" || u.Manual() != "" || u.failed() == "9.9.9" {
+		t.Fatalf("after recovery: ready %q, prompt %q, failed %q", u.Ready(), u.Manual(), u.failed())
+	}
+}
+
+func TestSlowUpdateCanStillUpgrade(t *testing.T) {
+	u := ready(t)
+	u.requireManual(u.current, "recovery")
+	if u.Manual() != "" {
+		t.Fatal("the release that eventually started would never update again")
 	}
 }

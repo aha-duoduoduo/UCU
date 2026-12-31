@@ -107,14 +107,33 @@ func (d *daemon) awaitSuccessor() {
 	}
 }
 
-// takeCover covers the screen for the daemon that left with the cover up, and returns once
-// that one has gone: until then both watch the input, and pictures would show its cover.
+// During a Mac update the old menu can still put the cover up while waiting for
+// this daemon to answer. Only then does the old daemon offer it in leave.
 func (d *daemon) takeCover() {
 	info, err := os.Stat(handoverPath())
-	if err != nil {
+	if err == nil {
+		d.acceptCover(info)
+	} else if os.IsNotExist(err) && d.updater != nil && d.updater.AutoInstall() {
+		go func() {
+			for until := time.Now().Add(successorWait + time.Second); time.Now().Before(until); {
+				time.Sleep(200 * time.Millisecond)
+				if d.stopped.Load() {
+					return
+				}
+				if info, err := os.Stat(handoverPath()); err == nil {
+					d.acceptCover(info)
+					return
+				}
+			}
+		}()
+	}
+}
+
+func (d *daemon) acceptCover(info os.FileInfo) {
+	h, ok := readHandover()
+	if h.From == os.Getpid() {
 		return
 	}
-	h, ok := readHandover()
 	if !ok || h.Taken != 0 || time.Since(info.ModTime()) > offerLasts || platform.AwaitExit(h.From, 0) {
 		_ = os.Remove(handoverPath())
 		return
@@ -137,7 +156,9 @@ func (d *daemon) takeCover() {
 		_ = os.Remove(handoverPath())
 		return true
 	}
-	if !alone(2 * time.Second) { // an updating one waits for an answer from here first (handOver)
+	// At startup, wait at most two seconds before accepting calls. An updating
+	// predecessor waits for an answer here before it can exit.
+	if !alone(2 * time.Second) {
 		go alone(2 * successorWait)
 	}
 }

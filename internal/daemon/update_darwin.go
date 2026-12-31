@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"ucu/internal/update"
 )
 
 // takeOver: how long the new version has to answer before the old one is put back.
@@ -33,13 +35,21 @@ func (d *daemon) updateStatus() string {
 
 func (d *daemon) runInstall(bundle, _ string, ifIdle bool) bool {
 	var v string
+	var resumed bool
 	err := d.updater.Install(bundle, !ifIdle, func(version string) error {
 		v = version
 		log.Printf("update: installed %s in place of %s, starting it", v, bundle)
-		return d.handOver(v)
+		var err error
+		resumed, err = d.handOver(v)
+		return err
 	})
 	if err != nil {
 		log.Printf("update: %v", err)
+		if resumed && errors.Is(err, update.ErrRolledBack) {
+			if _, err := InstallExtension(); err != nil {
+				log.Printf("browser extension: %v", err)
+			}
+		}
 		d.ctl.SetUpdate(d.updater.Ready(), d.updater.Manual())
 		return false
 	}
@@ -51,16 +61,16 @@ func (d *daemon) runInstall(bundle, _ string, ifIdle bool) bool {
 // handOver lets the app now at this daemon's path take its place: it stops listening, gives
 // up the lock, starts the new daemon and waits for it to answer as version v. If it does
 // not, the new process is ended and this daemon takes the lock and socket back.
-func (d *daemon) handOver(v string) error {
+func (d *daemon) handOver(v string) (resumed bool, err error) {
 	d.offerCover() // it went up after the update began
 	_ = d.ln.Close()
 	unlock(d.lock)
-	err := spawn(d.resident.Load())
+	err = spawn(d.resident.Load())
 	if err == nil {
 		err = waitFor(v)
 	}
 	if err == nil {
-		return nil
+		return false, nil
 	}
 	if pid := lockHolder(); pid > 0 && pid != os.Getpid() {
 		if p, err := os.FindProcess(pid); err == nil {
@@ -69,13 +79,13 @@ func (d *daemon) handOver(v string) error {
 	}
 	_ = os.Remove(handoverPath())
 	if !d.takeLock() {
-		return fmt.Errorf("%w; and the lock could not be taken back", err)
+		return false, fmt.Errorf("%w; and the lock could not be taken back", err)
 	}
 	if lerr := d.listen(); lerr != nil {
-		return fmt.Errorf("%w; and the socket could not be opened again: %v", err, lerr)
+		return false, fmt.Errorf("%w; and the socket could not be opened again: %v", err, lerr)
 	}
 	go d.accept()
-	return err
+	return true, err
 }
 
 // waitFor waits until the daemon at the socket answers as version v.

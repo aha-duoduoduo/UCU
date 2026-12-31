@@ -24,6 +24,9 @@ import (
 // errChecking: an automatic install leaves a check or download going on alone.
 var errChecking = errors.New("a check for updates is running; the install is tried again later")
 
+// ErrRolledBack means the original app is back in place and its bundled files can be read again.
+var ErrRolledBack = errors.New("the old version is back")
+
 // Install puts the downloaded app in place of target (the running UCU.app) and calls start,
 // which hands over to the new app, of that version, and fails if it does not take over in
 // time. A check going on may replace the downloaded app: wait has Install wait for it, as
@@ -43,15 +46,20 @@ func (u *Updater) Install(target string, wait bool, start func(version string) e
 		return errors.New("no update is ready")
 	}
 	beside := recoveryCopy(target)
+	keepRecovery := func() {
+		if _, reason := u.manualRecord(); reason != "recovery" {
+			u.requireManual(v, "recovery")
+		}
+	}
 	if filepath.Clean(target) == beside {
-		u.requireManual(v, "recovery")
+		keepRecovery()
 		return fmt.Errorf("running from the recovery copy at %s", beside)
 	}
 	if _, err := os.Lstat(beside); err == nil {
 		// The original process can still be running from beside after an unsuccessful swap back.
 		exe, err := os.Stat(filepath.Join(target, "Contents", "MacOS", "ucu"))
 		if err != nil || u.running == nil || !os.SameFile(exe, u.running) {
-			u.requireManual(v, "recovery")
+			keepRecovery()
 			return fmt.Errorf("the running app is not at %s; kept %s", target, beside)
 		}
 		if err := u.verify(target, u.current); err != nil {
@@ -94,7 +102,7 @@ func (u *Updater) Install(target string, wait bool, start func(version string) e
 			return fmt.Errorf("%s did not take over: %w; rollback failed: %w; old app retained at %s", v, err, serr, beside)
 		}
 		u.drop(v)
-		return fmt.Errorf("%s did not take over, the old version is back: %w", v, err)
+		return fmt.Errorf("%s did not take over, %w: %w", v, ErrRolledBack, err)
 	}
 	u.mu.Lock()
 	u.ready = ""
